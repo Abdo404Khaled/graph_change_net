@@ -9,7 +9,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 SLOTS = ("graph_learner", "graph_conv", "position", "sequence", "decoder", "head", "readout",
-         "context")
+         "context", "change_encoder")
 REGISTRY: dict[str, dict[str, type]] = {slot: {} for slot in SLOTS}
 
 
@@ -298,6 +298,239 @@ class ResidualChange(nn.Module):
         if self.use_memory:
             delta = self.accumulate(delta)
         return stable + delta, delta, stable
+
+
+def visible_electrodes(cells: torch.Tensor) -> torch.Tensor:
+    """Which cells carry signal: a hidden or dropped cell is exactly zero over all its samples.
+
+    ``GraphChangeNet.segments`` zeroes the hidden cells before the graph learner reads them, and channel dropout
+    zeroes whole electrodes, so an all-zero segment is the only trace of hiding that the learner sees. A recorded
+    segment is never exactly zero over all its samples after band-pass filtering and robust scaling.
+
+    Parameters
+    ----------
+    cells : torch.Tensor
+        Node features ``[B, T, C, L]``.
+
+    Returns
+    -------
+    torch.Tensor
+        Float ``[B, T, C]``, one where the cell is visible.
+    """
+    return cells.ne(0).any(-1).to(cells.dtype)
+
+
+@register("graph_learner", "mask_aware_change")
+class MaskAwareChange(ResidualChange):
+    """``residual_change`` computed from the visible electrodes only, accumulated over the segments they are seen in.
+
+    In ``residual_change`` a hidden electrode (zero cells) has the residual ``-softmax(L^S) X``, the negative of its
+    neighbours' average, and an energy share of one. So its change to exactly the visible neighbours it should be
+    rebuilt from is strongly negative (about -0.43 for the four nearest electrodes, against +0.44 when visible), and
+    every visible electrode's stable prediction is shrunk by the zeros of its hidden neighbours. With 15 % channel
+    dropout in stage 2 and 30 % masking in stage 1 this shifts ``Delta_t`` by an RMS of 0.54 on hidden rows and 0.08
+    between visible electrodes, against 0.10 for the epoch-to-epoch content.
+
+    With the visibility ``v_{t,c}`` (:func:`visible_electrodes`) and ``W = softmax_row(L^S)``:
+
+    - the stable prediction of electrode ``i`` averages its visible neighbours only,
+      ``p_{t,i} = sum_j W_ij v_{t,j} X_t[j] / sum_j W_ij v_{t,j}``;
+    - the residual ``R_t[i] = v_{t,i} (X_t[i] - p_{t,i})`` and the energy share ``u_{t,i}`` are zero for a hidden
+      electrode, so its per-segment change ``delta_t[i, :]`` is zero;
+    - a pair is updated only when both electrodes are observed,
+      ``Delta_t = Delta_{t-1} + w_t (delta_t - Delta_{t-1})`` with
+      ``w_t[i, j] = v_{t,i} v_{t,j} (a if the pair was observed before, else 1)``: an exponentially weighted mean of
+      the pair's change over the segments in which it was observed. A pair hidden in segment ``t`` keeps its last
+      estimate, and segment ``t`` depends on segments ``1..t`` only.
+
+    Without hidden cells every visibility is one and the learner computes exactly ``residual_change``. Its parameters
+    and their names are those of ``residual_change``, so trained ``residual_change`` weights load unchanged.
+
+    Parameters
+    ----------
+    dims : Dimensions
+        Shared sizes.
+    memory : bool
+        Carry the change forward over observed segments with a learned rate ``a = sigmoid(memory)``.
+    """
+
+    def change_with_visibility(self, cells: torch.Tensor, stable: torch.Tensor,
+                               visible: torch.Tensor) -> torch.Tensor:
+        """Per-segment change of the residuals that the visible electrodes leave.
+
+        Parameters
+        ----------
+        cells : torch.Tensor
+            Node features ``[B, T, C, L]``, zero where hidden.
+        stable : torch.Tensor
+            Stable graph scores ``[C, C]``.
+        visible : torch.Tensor
+            ``[B, T, C]``, one where visible.
+
+        Returns
+        -------
+        torch.Tensor
+            ``delta_t`` ``[B, T, C, C]`` in ``[-1, 1]``, zero in the rows and columns of hidden electrodes.
+        """
+        weights = torch.softmax(stable, dim=-1)
+        coverage = (visible @ weights.T).clamp(min=1e-6)
+        prediction = (weights @ cells) / coverage.unsqueeze(-1)
+        residual = (cells - prediction) * visible.unsqueeze(-1)
+        projected = F.normalize(self.project(residual), dim=-1)
+        scores = projected @ projected.mT
+        residual_energy = residual.pow(2).sum(-1)
+        cell_energy = cells.pow(2).sum(-1).clamp(min=1e-12)
+        energy_share = (residual_energy / cell_energy).clamp(max=1.0) * visible
+        root = energy_share.clamp(min=1e-12).pow(0.25) * visible
+        return 0.5 * (scores + scores.mT) * (root.unsqueeze(-1) * root.unsqueeze(-2))
+
+    def accumulate_observed(self, delta: torch.Tensor, visible: torch.Tensor) -> torch.Tensor:
+        """Exponentially weighted mean of each pair's change over the segments in which it was observed.
+
+        Parameters
+        ----------
+        delta : torch.Tensor
+            Per-segment change ``[B, T, C, C]``.
+        visible : torch.Tensor
+            ``[B, T, C]``, one where visible.
+
+        Returns
+        -------
+        torch.Tensor
+            Accumulated change ``[B, T, C, C]``; segment ``t`` depends on segments ``1..t`` only.
+        """
+        alpha = torch.sigmoid(self.memory) if self.use_memory else torch.ones((), device=delta.device)
+        observed = visible.unsqueeze(-1) * visible.unsqueeze(-2)
+        state = torch.zeros_like(delta[:, 0])
+        seen = torch.zeros_like(state)
+        kept = []
+        for step in range(delta.shape[1]):
+            rate = observed[:, step] * (seen * alpha + (1.0 - seen))
+            state = state + rate * (delta[:, step] - state)
+            seen = torch.maximum(seen, observed[:, step])
+            kept.append(state)
+        return torch.stack(kept, dim=1)
+
+    def compose(self, stable: torch.Tensor, delta: torch.Tensor) -> torch.Tensor:
+        """The segment graph from the stable graph and the change, ``L^S + Delta_t``.
+
+        Parameters
+        ----------
+        stable : torch.Tensor
+            ``[C, C]``.
+        delta : torch.Tensor
+            ``[B, T, C, C]``.
+
+        Returns
+        -------
+        torch.Tensor
+            ``[B, T, C, C]``.
+        """
+        return stable + delta
+
+    def forward(self, cells: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Build the graph of every segment from the visible electrodes.
+
+        Parameters
+        ----------
+        cells : torch.Tensor
+            Node features ``[B, T, C, L]``.
+
+        Returns
+        -------
+        scores : torch.Tensor
+            Signed graph ``L^S + Delta_t``, ``[B, T, C, C]``.
+        delta : torch.Tensor
+            The change ``[B, T, C, C]``.
+        stable : torch.Tensor
+            The stable graph ``[C, C]``.
+        """
+        stable = self.stable_graph()
+        visible = visible_electrodes(cells)
+        delta = self.accumulate_observed(self.change_with_visibility(cells, stable, visible), visible)
+        return self.compose(stable, delta), delta, stable
+
+
+@register("change_encoder", "none")
+class NoChangeEncoder(nn.Module):
+    """Default of the ``change_encoder`` slot: the node representations pass through unchanged, with no weights.
+
+    Parameters
+    ----------
+    dims : Dimensions
+        Shared sizes (unused).
+    """
+
+    def __init__(self, dims: Dimensions):
+        super().__init__()
+
+    def forward(self, hidden: torch.Tensor, delta: torch.Tensor) -> torch.Tensor:
+        """Return the node representations unchanged.
+
+        Parameters
+        ----------
+        hidden : torch.Tensor
+            Node representations ``[B, T, C, d_model]``.
+        delta : torch.Tensor
+            The change ``[B, T, C, C]`` (unused).
+
+        Returns
+        -------
+        torch.Tensor
+            ``hidden``.
+        """
+        return hidden
+
+
+@register("change_encoder", "change_message")
+class ChangeMessage(nn.Module):
+    """Add a message over the change graph to every node: ``h_{t,i} + W LN(sum_j Delta_t[i, j] e_j / sqrt(C))``.
+
+    Through the signed convolution the change acts only by re-weighting row-normalised averages whose weights are
+    dominated by ``L^S``: a change ``e`` of a row moves ``A+`` by ``(e_ij - A+_ij sum_k e_ik) / r_i``, divided by the
+    row sum ``r_i`` of ``relu(L^S + Delta)``. ``L^S`` is unbounded while ``Delta`` is bounded by one, and both
+    adjacencies are invariant to a common scale, so growing ``L^S`` silences the change (Exp 15: ``|L^S| = 8 |Delta|``,
+    content moves a row of ``A+`` by 0.03 in L1 out of 2).
+
+    Here each electrode ``j`` has a learned embedding ``e_j`` (``d_graph`` wide), and node ``i`` of segment ``t``
+    receives ``m_{t,i} = sum_j Delta_t[i, j] e_j / sqrt(C)``: the embeddings of the electrodes it changed with,
+    weighted by the signed strength of that change. ``dm_i / dDelta_ij = e_j / sqrt(C)`` does not depend on ``L^S``,
+    and the layer normalisation makes the message invariant to a common scale of ``Delta``, so neither the growth of
+    ``L^S`` nor the ``|Delta|`` penalty can silence it. A linear layer that starts at zero maps the normalised message
+    to ``d_model`` and adds it to the node representation, which feeds the Level-2 tokens, the segment graph and the
+    decoder; at initialisation the network computes exactly what it computes without the encoder.
+
+    Parameters
+    ----------
+    dims : Dimensions
+        Shared sizes.
+    """
+
+    def __init__(self, dims: Dimensions):
+        super().__init__()
+        self.embedding = nn.Parameter(torch.randn(dims.n_channels, dims.d_graph))
+        self.norm = nn.LayerNorm(dims.d_graph)
+        self.out = nn.Linear(dims.d_graph, dims.d_model)
+        nn.init.zeros_(self.out.weight)
+        nn.init.zeros_(self.out.bias)
+
+    def forward(self, hidden: torch.Tensor, delta: torch.Tensor) -> torch.Tensor:
+        """Add the change message to the node representations.
+
+        Parameters
+        ----------
+        hidden : torch.Tensor
+            Node representations ``[B, T, C, d_model]``.
+        delta : torch.Tensor
+            The change ``[B, T, C, C]``.
+
+        Returns
+        -------
+        torch.Tensor
+            ``[B, T, C, d_model]``.
+        """
+        message = delta @ self.embedding / delta.shape[-1] ** 0.5
+        return hidden + self.out(self.norm(message))
 
 
 @register("graph_learner", "input_change")

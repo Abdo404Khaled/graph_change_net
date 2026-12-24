@@ -223,10 +223,12 @@ class ModelConfig:
         Width of a node representation after message passing.
     d_graph : int
         Width of the space the graphs are scored in.
-    graph_learner, graph_conv, position, sequence, decoder, head, readout, context : dict
+    graph_learner, graph_conv, position, sequence, decoder, head, readout, context, change_encoder : dict
         Component specifications. ``readout`` turns the sequence outputs into
         one vector per window, and ``context`` reads those vectors across
         consecutive epochs before the head (``none`` passes them through).
+        ``change_encoder`` adds what the change graph says to every node after
+        the convolution (``none`` passes the nodes through).
     """
 
     d_model: int
@@ -239,6 +241,7 @@ class ModelConfig:
     head: dict
     readout: dict
     context: dict
+    change_encoder: dict
 
 
 @dataclass

@@ -69,6 +69,8 @@ model:
     name: last
   context:
     name: none
+  change_encoder:
+    name: none
 
 loader:
   batch_size: 128

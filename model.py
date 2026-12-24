@@ -32,13 +32,16 @@ class GraphChangeNet(nn.Module):
     The network is a fixed pipeline of six slots, each filled by the component
     the config names (see ``components.py``)::
 
-        x -> segments -> graph_learner -> graph_conv -> position -> sequence -> head
-                                                                  \\-> decoder (stage 1)
+        x -> segments -> graph_learner -> graph_conv -> change_encoder -> position -> sequence -> head
+                                                                                    \\-> decoder (stage 1)
 
     The modules are built in the order the notebooks created their layers, so
     the same seed gives the same initial weights; ``context`` comes between
     the readout and the head, and its default (``none``) has no weights, so it
-    draws no random numbers.
+    draws no random numbers. ``change_encoder`` (Exp 16) reads the change
+    ``Delta_t`` from the graph learner and adds it to the node representations
+    after the convolution. It is built last, and its default (``none``) has no
+    weights, so every earlier config keeps its initial weights.
 
     Parameters
     ----------
@@ -76,6 +79,7 @@ class GraphChangeNet(nn.Module):
         self.context = build_component("context", spec.context, dims,
                                        in_dim=self.readout.output_dim)
         self.head = build_component("head", spec.head, dims, in_dim=self.context.output_dim)
+        self.change_encoder = build_component("change_encoder", spec.change_encoder, dims)
 
     def segments(self, x: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
         """Cut windows into segments and hide the masked cells.
@@ -119,7 +123,7 @@ class GraphChangeNet(nn.Module):
         """
         cells = self.segments(x, mask)
         scores, delta, stable = self.graph_learner(cells)
-        hidden = self.position(self.graph_conv(cells, scores))
+        hidden = self.position(self.change_encoder(self.graph_conv(cells, scores), delta))
         return hidden, delta, stable
 
     def forward(self, x: torch.Tensor, elapsed: torch.Tensor | None = None):

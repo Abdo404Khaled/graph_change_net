@@ -30,5 +30,7 @@ experiments:
   - name: exp15a_no_stage1
   - name: exp15b_no_context
   - name: exp15c_reconstruction_only
+  - name: exp16_change_message
+  - name: exp16a_mask_aware_change
   - name: exp15_rotation
     enabled: false

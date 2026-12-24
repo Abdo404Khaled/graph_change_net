@@ -1,0 +1,18 @@
+base: exp15_final.yaml
+description: >-
+  Exp 15 with the change used by staging. Two changes, so their gains cannot be separated here
+  (exp16a has the first one alone). (1) The graph learner becomes mask_aware_change: the stable
+  prediction, the residual and the accumulation use the visible electrodes only, so a hidden or
+  dropped electrode no longer gets a fake negative change to the neighbours it should be rebuilt
+  from. With nothing hidden it computes exactly residual_change. (2) A new change_encoder slot,
+  change_message, adds W LN(sum_j Delta_t[i, j] e_j / sqrt(C)) to every node after the signed
+  convolution (1,904 parameters, W starts at zero). Through the convolution the change only
+  re-weights row-normalised averages dominated by L^S, and the trained Exp 15 ignores its
+  content (replacing Delta_t by its night mean costs 0.001 kappa); the message's effect does not
+  depend on L^S or on the scale of Delta. Everything else, including the protocol, is Exp 15's.
+model:
+  graph_learner:
+    name: mask_aware_change
+    memory: true
+  change_encoder:
+    name: change_message

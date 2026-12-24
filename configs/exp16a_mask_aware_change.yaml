@@ -1,0 +1,11 @@
+base: exp15_final.yaml
+description: >-
+  Exp 15 with one change: the graph learner becomes mask_aware_change. The stable prediction,
+  the residual and the accumulation use the visible electrodes only, so a hidden (stage-1 masking)
+  or dropped (stage-2 channel dropout) electrode no longer gets a fake negative change to exactly
+  the neighbours it should be rebuilt from. With nothing hidden it computes exactly
+  residual_change and loads its weights. Separates the first of exp16_change_message's two changes.
+model:
+  graph_learner:
+    name: mask_aware_change
+    memory: true
