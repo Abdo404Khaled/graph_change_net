@@ -1,0 +1,14 @@
+base: exp18_stage2_control.yaml
+description: >-
+  Exp 17a (band-power skip) with one change: the change token of Exp 17d (change_token
+  baseline_change), trained in stage 2 from Exp 17a's stage-1 weights. On fold 0, Exp 17a was the
+  most accurate model (kappa 0.8411 vs 0.8311) but no longer depended on Delta_t (zeroing it cost
+  0.007 kappa against 0.034 for Exp 15, and another epoch's change cost nothing), while the token
+  of Exp 17d was the only path that read the epoch-specific change (another epoch's token from the
+  same night cost 0.016 kappa, significant for 3 seeds) at no loss of accuracy. Compared with
+  exp18_stage2_control on all 5 folds, with the change-shuffle test.
+model:
+  change_token:
+    name: baseline_change
+    hidden: 32
+    width: 32

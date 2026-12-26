@@ -37,5 +37,7 @@ experiments:
   - name: exp17a_band_power_skip
   - name: exp17b_context_dropout
   - name: exp17d_change_token
+  - name: exp18_stage2_control
+  - name: exp18_skip_token
   - name: exp15_rotation
     enabled: false

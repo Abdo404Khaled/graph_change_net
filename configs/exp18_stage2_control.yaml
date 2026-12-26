@@ -1,0 +1,8 @@
+base: exp17a_band_power_skip.yaml
+description: >-
+  Exp 17a's stage 2 run again from Exp 17a's own stage-1 weights of the same fold, with nothing
+  changed. The reference for exp18_skip_token, which starts from the same weights, so their
+  difference is the change token alone. On fold 0 the same control for Exp 15 moved kappa by
+  -0.005 (n.s.).
+pretrain:
+  init_run: exp17a_band_power_skip
