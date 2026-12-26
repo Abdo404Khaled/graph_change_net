@@ -1,0 +1,14 @@
+base: exp18_stage2_control.yaml
+description: >-
+  Exp 18 with one change from exp18_skip_token: the change token averages the per-second change
+  delta_t with every second weighted equally (change_token baseline_change_uniform) instead of the
+  accumulated change Delta_t. With the memory rate of Exp 17a (a = 0.103), the mean of the
+  accumulated change gives second 1 31 % of the token's input, seconds 1-5 44 % and second 30
+  0.3 %, so the token of exp18_skip_token describes mostly the start of the epoch. Same parameters
+  and initial weights as exp18_skip_token. Compared with exp18_stage2_control and
+  exp18_skip_token on all 5 folds, with the change-shuffle test.
+model:
+  change_token:
+    name: baseline_change_uniform
+    hidden: 32
+    width: 32

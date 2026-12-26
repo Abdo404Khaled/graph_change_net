@@ -775,6 +775,80 @@ class BaselineChangeToken(nn.Module):
         return (token - earlier) * (count > 0)
 
 
+@register("change_token", "baseline_change_uniform")
+class UniformBaselineChangeToken(BaselineChangeToken):
+    """The change token of Exp 17d with every second of the epoch weighted equally (Exp 18).
+
+    :class:`BaselineChangeToken` averages the accumulated change ``Delta_t = (1 - a) Delta_{t-1} + a delta_t`` with
+    ``Delta_1 = delta_1``. The mean of the accumulated change weighs the per-second change of second ``s`` by
+    ``(1/T) sum_{k=0}^{T-s} (1 - a)^k`` for ``s = 1`` and ``(1/T) (1 - (1 - a)^{T+1-s})`` for ``s > 1``. With the
+    trained ``a = 0.103`` of Exp 17a this gives second 1 31 % of the epoch's mean, seconds 1-5 44 %, the last ten
+    seconds 14 % and second 30 0.3 %, so the token describes mostly the start of the epoch. This token first undoes
+    the accumulation, which is exact for a known ``a``::
+
+        delta_1 = Delta_1,    delta_t = (Delta_t - (1 - a) Delta_{t-1}) / a    for t > 1
+
+    and then computes the token of :class:`BaselineChangeToken` from ``M_e[i, j] = v_i v_j (1/T) sum_t delta_t[i, j]``,
+    the mean per-second change, in which every second has weight ``1/T``. ``a`` is the graph learner's own
+    ``sigmoid(memory)``, passed in by the model, so the gradient of the token reaches it as it reaches the rest of
+    the graph learner. Without memory (``alpha`` None) the change is already per second and the token is that of
+    :class:`BaselineChangeToken`. The parameters, their names and their random draws are those of
+    :class:`BaselineChangeToken`, so both tokens start from the same weights.
+
+    Parameters
+    ----------
+    dims : Dimensions
+        Shared sizes.
+    hidden : int
+        Width of the hidden layer ``W_1``.
+    width : int
+        Width of the token.
+    """
+
+    reads_memory = True
+
+    @staticmethod
+    def per_second(delta: torch.Tensor, alpha: torch.Tensor | None) -> torch.Tensor:
+        """Undo the accumulation of the graph learner.
+
+        Parameters
+        ----------
+        delta : torch.Tensor
+            The accumulated change ``[B, N, T, C, C]``.
+        alpha : torch.Tensor or None
+            The memory rate ``a`` (a scalar), or None when the graph learner does not accumulate.
+
+        Returns
+        -------
+        torch.Tensor
+            The per-second change ``delta_t`` ``[B, N, T, C, C]``.
+        """
+        if alpha is None:
+            return delta
+        earlier = torch.cat([torch.zeros_like(delta[:, :, :1]), delta[:, :, :-1]], dim=2)
+        later = (delta - (1.0 - alpha) * earlier) / alpha
+        return torch.cat([delta[:, :, :1], later[:, :, 1:]], dim=2)
+
+    def forward(self, delta: torch.Tensor, visible: torch.Tensor, alpha: torch.Tensor | None) -> torch.Tensor:
+        """Tokens of the mean per-second change, relative to the mean token of the earlier epochs of the run.
+
+        Parameters
+        ----------
+        delta : torch.Tensor
+            The accumulated change ``[B, N, T, C, C]``.
+        visible : torch.Tensor
+            ``[B, N, C]``.
+        alpha : torch.Tensor or None
+            The memory rate of the graph learner, or None without memory.
+
+        Returns
+        -------
+        torch.Tensor
+            ``k~_e`` ``[B, N, width]``; zero at the first epoch of a run.
+        """
+        return super().forward(self.per_second(delta, alpha), visible)
+
+
 @register("graph_learner", "input_change")
 class InputChange(ResidualChange):
     """Stable graph ``L^S`` plus a change computed from the segment itself, not from its residual.

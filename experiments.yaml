@@ -39,5 +39,6 @@ experiments:
   - name: exp17d_change_token
   - name: exp18_stage2_control
   - name: exp18_skip_token
+  - name: exp18_skip_token_uniform
   - name: exp15_rotation
     enabled: false

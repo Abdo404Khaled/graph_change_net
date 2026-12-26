@@ -150,7 +150,10 @@ class GraphChangeNet(nn.Module):
         readout one epoch at a time, and the ``context`` component reads the
         resulting vectors in order before the head. A ``change_token`` with a
         width above 0 (Exp 17d) appends its token to every epoch's vector; a
-        single window is a run of one epoch, whose token is zero. ``dropped``
+        single window is a run of one epoch, whose token is zero. A token that
+        ``reads_memory`` (Exp 18, ``baseline_change_uniform``) also receives the
+        graph learner's memory rate ``sigmoid(memory)``, or None when the
+        learner does not accumulate, to undo the accumulation. ``dropped``
         (``finetune.context_dropout``, Exp 17b) replaces the whole vector of
         the chosen epochs by zeros before the context reads it.
 
@@ -183,7 +186,11 @@ class GraphChangeNet(nn.Module):
         if self.change_token.output_dim:
             shape = x.shape[:2] if runs else (x.shape[0], 1)
             visible = windows.ne(0).any(-1).to(delta.dtype).unflatten(0, shape)
-            token = self.change_token(delta.unflatten(0, shape), visible)
+            extra = {}
+            if getattr(self.change_token, "reads_memory", False):
+                extra["alpha"] = (torch.sigmoid(self.graph_learner.memory)
+                                  if getattr(self.graph_learner, "use_memory", False) else None)
+            token = self.change_token(delta.unflatten(0, shape), visible, **extra)
             summary = torch.cat([summary, token if runs else token.squeeze(1)], dim=-1)
         if dropped is not None:
             summary = summary.masked_fill(dropped.unsqueeze(-1), 0.0)
