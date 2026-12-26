@@ -1,0 +1,8 @@
+base: exp16a_mask_aware_change.yaml
+description: >-
+  Exp 16a with stage-1 patience 30 instead of 10, so stage 1 runs all 30 epochs. Exp 16a's stage 1
+  stopped at epoch 18 (best epoch 8) with a validation loss near 0.36 against Exp 15's 0.319; the
+  mask-aware computation itself is no worse on Exp 15's weights (0.316 against 0.324). A
+  diagnostic: it separates a worse learner from a stage 1 that stopped early.
+pretrain:
+  patience: 30

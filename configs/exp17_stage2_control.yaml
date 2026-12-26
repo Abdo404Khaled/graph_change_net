@@ -1,0 +1,8 @@
+base: exp15_final.yaml
+description: >-
+  Exp 15's stage 2 run again from Exp 15's own stage-1 weights of the same fold, with nothing
+  changed. The reference for the experiments that change only stage 2 or the classifier (17b,
+  17d): they start from the same weights, so their difference from this run is the change
+  alone, while their difference from Exp 15 also holds the random stream of a second stage 2.
+pretrain:
+  init_run: exp15_final

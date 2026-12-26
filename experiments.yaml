@@ -32,5 +32,10 @@ experiments:
   - name: exp15c_reconstruction_only
   - name: exp16_change_message
   - name: exp16a_mask_aware_change
+  - name: exp16a_full_stage1
+  - name: exp17_stage2_control
+  - name: exp17a_band_power_skip
+  - name: exp17b_context_dropout
+  - name: exp17d_change_token
   - name: exp15_rotation
     enabled: false

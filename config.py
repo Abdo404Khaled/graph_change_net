@@ -223,12 +223,16 @@ class ModelConfig:
         Width of a node representation after message passing.
     d_graph : int
         Width of the space the graphs are scored in.
-    graph_learner, graph_conv, position, sequence, decoder, head, readout, context, change_encoder : dict
+    graph_learner, graph_conv, position, sequence, decoder, head, readout, context, change_encoder, node_skip, change_token : dict
         Component specifications. ``readout`` turns the sequence outputs into
         one vector per window, and ``context`` reads those vectors across
         consecutive epochs before the head (``none`` passes them through).
         ``change_encoder`` adds what the change graph says to every node after
-        the convolution (``none`` passes the nodes through).
+        the convolution (``none`` passes the nodes through). ``node_skip`` adds
+        what each cell itself carries to its node after the convolution
+        (``none`` passes the nodes through). ``change_token`` appends a vector
+        made from each epoch's change to its readout vector before the context
+        (``none`` appends nothing).
     """
 
     d_model: int
@@ -242,6 +246,8 @@ class ModelConfig:
     readout: dict
     context: dict
     change_encoder: dict
+    node_skip: dict
+    change_token: dict
 
 
 @dataclass
@@ -420,6 +426,12 @@ class FinetuneConfig:
         Weight of the L1 penalty on the change ``Delta``.
     graph_penalty : float
         Weight of the components' own regularisation terms; 0 adds nothing.
+    context_dropout : float
+        Probability with which each epoch of a training run of epochs reaches
+        the context as a zero vector and is left out of the loss (Exp 17b), so
+        every scored epoch keeps its own evidence while its history has gaps,
+        as at a stage transition the history is a poor guide. 0 hides nothing
+        and draws no random numbers. Single windows are never hidden.
     """
 
     batch_size: int
@@ -440,6 +452,7 @@ class FinetuneConfig:
     focal_gamma: float
     delta_penalty: float
     graph_penalty: float
+    context_dropout: float
 
 
 @dataclass

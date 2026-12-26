@@ -672,9 +672,9 @@ def pretrain(cfg: Config, model: nn.Module, train_loader: DataLoader, val_loader
 def build_optimiser(cfg: Config, model: nn.Module, frozen: bool) -> torch.optim.Optimizer:
     """Optimise the head alone, or everything with a slower backbone.
 
-    The readout and the context component count as part of the head: they
-    turn the sequence outputs into the head's input and are not trained in
-    stage 1.
+    The readout, the context component and the change token count as part
+    of the head: they turn the sequence outputs into the head's input and
+    are not trained in stage 1.
 
     Parameters
     ----------
@@ -692,7 +692,7 @@ def build_optimiser(cfg: Config, model: nn.Module, frozen: bool) -> torch.optim.
     """
     stage = cfg.finetune
     trained = (list(model.head.parameters()) + list(model.readout.parameters())
-               + list(model.context.parameters()))
+               + list(model.context.parameters()) + list(model.change_token.parameters()))
     head = set(map(id, trained))
     backbone = [p for p in model.parameters() if id(p) not in head]
     for p in backbone:
@@ -792,6 +792,9 @@ def classify(cfg: Config, model: nn.Module, train_loader: DataLoader, val_loader
     loss, and with single windows every position counts, as before. A batch
     with no labelled position still steps (its loss is NaN, its gradient is
     the change penalty's alone), but is left out of the logged training loss.
+    With ``finetune.context_dropout`` above 0, each epoch of a training run
+    is hidden from the context with that probability (Exp 17b) and its label
+    is set to -1, so the loss reads only epochs that saw their own signal.
 
     With ``evaluation.curve_batches`` above 0, every epoch scores the
     averaged weights with :func:`evaluate.curve_scores` on the whole
@@ -840,8 +843,14 @@ def classify(cfg: Config, model: nn.Module, train_loader: DataLoader, val_loader
         model.train()
         running, counted = 0.0, 0
         for x, y, *extra in tqdm(train_loader, leave=False, desc=f"epoch {epoch + 1}"):
-            logits, delta, _ = model(x.to(device), *[item.to(device) for item in extra])
-            target = y.to(device).flatten()
+            target = y.to(device)
+            dropped = None
+            if stage.context_dropout > 0 and x.dim() == 4:
+                dropped = torch.rand(x.shape[:2], device=device) < stage.context_dropout
+                target = target.masked_fill(dropped, -1)
+            logits, delta, _ = model(x.to(device), *[item.to(device) for item in extra],
+                                     dropped=dropped)
+            target = target.flatten()
             logits = logits.flatten(0, -2)
             labelled = target >= 0
             loss = classification_loss(cfg, logits[labelled], target[labelled], class_weights)

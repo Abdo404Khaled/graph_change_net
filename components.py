@@ -9,7 +9,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 SLOTS = ("graph_learner", "graph_conv", "position", "sequence", "decoder", "head", "readout",
-         "context", "change_encoder")
+         "context", "change_encoder", "node_skip", "change_token")
 REGISTRY: dict[str, dict[str, type]] = {slot: {} for slot in SLOTS}
 
 
@@ -89,7 +89,7 @@ def register(slot: str, name: str):
     return decorate
 
 
-CONTEXT = {"dims", "context_dim", "in_dim"}
+CONTEXT = {"dims", "context_dim", "in_dim", "sample_rate"}
 
 
 def check_spec(slot: str, spec: dict) -> type:
@@ -531,6 +531,248 @@ class ChangeMessage(nn.Module):
         """
         message = delta @ self.embedding / delta.shape[-1] ** 0.5
         return hidden + self.out(self.norm(message))
+
+
+@register("node_skip", "none")
+class NoNodeSkip(nn.Module):
+    """Default of the ``node_skip`` slot: the node representations pass through unchanged, with no weights.
+
+    Parameters
+    ----------
+    dims : Dimensions
+        Shared sizes (unused).
+    """
+
+    def __init__(self, dims: Dimensions):
+        super().__init__()
+
+    def forward(self, hidden: torch.Tensor, cells: torch.Tensor) -> torch.Tensor:
+        """Return the node representations unchanged.
+
+        Parameters
+        ----------
+        hidden : torch.Tensor
+            Node representations ``[B, T, C, d_model]``.
+        cells : torch.Tensor
+            Node features ``[B, T, C, L]`` (unused).
+
+        Returns
+        -------
+        torch.Tensor
+            ``hidden``.
+        """
+        return hidden
+
+
+@register("node_skip", "band_power")
+class BandPowerSkip(nn.Module):
+    """Add each electrode's log band powers to its node representation: ``h_{t,i} + W LN(log(eps + p_{t,i})) + b``.
+
+    The probes of the second weight-space diagnosis (Exp 15, validation nights) found that N1 and REM separate with a
+    balanced accuracy of 0.840 from the per-electrode band content of the input, 0.662 after the graph and the
+    convolution and 0.721 in the epoch vector, and that 78-81 % of the template energy of the first convolution layer
+    lies above 45 Hz, where the filtered input is empty. The skip gives the network the band content of every cell
+    directly: ``p_{t,i}[b]`` is the mean power of the FFT bins of segment ``t`` of electrode ``i`` whose frequency lies
+    in ``[low_b, high_b)``. The FFT has no parameters.
+
+    It reads the cells after masking, so a hidden cell (all zeros) has the constant ``log(eps)`` in every band, whose
+    layer normalisation is zero; a hidden cell adds only the bias ``b`` and nothing of its signal reaches the decoder.
+    ``W`` and ``b`` start at zero and are created without drawing random numbers, so at initialisation the network
+    computes exactly what it computes without the skip, from the same random stream.
+
+    Parameters
+    ----------
+    dims : Dimensions
+        Shared sizes.
+    sample_rate : float
+        Sampling rate of the segments in Hz (``data.sfreq``).
+    bands : list of list of float
+        ``[low, high)`` edges of each band in Hz.
+    epsilon : float
+        Floor added to the band powers before the logarithm.
+
+    Raises
+    ------
+    ValueError
+        If a band contains no FFT bin.
+    """
+
+    def __init__(self, dims: Dimensions, sample_rate: float, bands: list, epsilon: float):
+        super().__init__()
+        frequencies = torch.fft.rfftfreq(dims.segment_len, d=1.0 / sample_rate)
+        membership = torch.stack([((frequencies >= low) & (frequencies < high)).float()
+                                  for low, high in bands], dim=1)
+        if (membership.sum(0) == 0).any():
+            raise ValueError(f"a band in {bands} holds no FFT bin of {dims.segment_len} samples "
+                             f"at {sample_rate} Hz")
+        self.register_buffer("membership", membership / membership.sum(0), persistent=False)
+        self.epsilon = epsilon
+        self.norm = nn.LayerNorm(len(bands))
+        self.weight = nn.Parameter(torch.zeros(dims.d_model, len(bands)))
+        self.bias = nn.Parameter(torch.zeros(dims.d_model))
+
+    def band_powers(self, cells: torch.Tensor) -> torch.Tensor:
+        """Log mean power of every cell in every band.
+
+        Parameters
+        ----------
+        cells : torch.Tensor
+            Node features ``[B, T, C, L]``, zero where hidden.
+
+        Returns
+        -------
+        torch.Tensor
+            ``[B, T, C, n_bands]``.
+        """
+        power = torch.fft.rfft(cells, dim=-1).abs().pow(2) / cells.shape[-1]
+        return torch.log(self.epsilon + power @ self.membership)
+
+    def forward(self, hidden: torch.Tensor, cells: torch.Tensor) -> torch.Tensor:
+        """Add the projected band powers to the node representations.
+
+        Parameters
+        ----------
+        hidden : torch.Tensor
+            Node representations ``[B, T, C, d_model]``.
+        cells : torch.Tensor
+            Node features ``[B, T, C, L]``, zero where hidden.
+
+        Returns
+        -------
+        torch.Tensor
+            ``[B, T, C, d_model]``.
+        """
+        return hidden + F.linear(self.norm(self.band_powers(cells)), self.weight, self.bias)
+
+
+@register("change_token", "none")
+class NoChangeToken(nn.Module):
+    """Default of the ``change_token`` slot: no token, no weights; the readout vectors reach the context unchanged.
+
+    Parameters
+    ----------
+    dims : Dimensions
+        Shared sizes (unused).
+    """
+
+    def __init__(self, dims: Dimensions):
+        super().__init__()
+        self.output_dim = 0
+
+    def forward(self, delta: torch.Tensor, visible: torch.Tensor) -> torch.Tensor:
+        """An empty token.
+
+        Parameters
+        ----------
+        delta : torch.Tensor
+            The change of runs of epochs ``[B, N, T, C, C]`` (unused).
+        visible : torch.Tensor
+            ``[B, N, C]`` (unused).
+
+        Returns
+        -------
+        torch.Tensor
+            ``[B, N, 0]``.
+        """
+        return delta.new_zeros(*delta.shape[:2], 0)
+
+
+@register("change_token", "baseline_change")
+class BaselineChangeToken(nn.Module):
+    """One token per epoch from the epoch's change, relative to the earlier epochs of the run (Exp 17d).
+
+    The weight diagnoses showed that Exp 15 does not read the content of ``Delta_t`` at inference (replacing it by its
+    mean costs 0.001 kappa), because through the signed convolution it only re-weights averages dominated by ``L^S``,
+    and that Exp 16's node-level change message took over the node features (norm 5.55 against 2.33 for the
+    convolution), carried the night more than the stage (R^2 0.39 against 0.11) and gave the stage-1 decoder a
+    shortcut on the share of hidden electrodes. The token brings the change to the classifier without any of these
+    paths: it never enters the node features, the Transformer or the decoder, and stage 1 never computes it.
+
+    For epoch ``e`` of a run, with ``v_i`` one when electrode ``i`` carries signal in the epoch:
+
+    - ``M_e[i, j] = v_i v_j (1/T) sum_t Delta_t[i, j]``, the epoch's mean change over the pairs that are recorded.
+      Channel dropout in stage 2 zeroes whole electrodes of an epoch, and ``residual_change`` gives a zeroed electrode
+      a large negative change (RMS 0.46-0.62 against 0.10 for the content), which test epochs never have;
+    - ``c_e = LN(M_e E / sqrt(C))`` ``[C, d_graph]``, with a learned electrode embedding ``E``;
+    - ``k_e = W_2 GELU(W_1 vec(c_e))``, with ``W_2`` starting at zero, so at initialisation the token is zero;
+    - ``k~_e = k_e - (1/(e-1)) sum_{e' < e} k_{e'}``, and ``k~_1 = 0``: what changed relative to the earlier epochs of
+      the run, which removes the offset that a night carries in every epoch. Epoch ``e`` depends on epochs
+      ``1..e`` only, which keeps the epoch level causal.
+
+    Parameters
+    ----------
+    dims : Dimensions
+        Shared sizes.
+    hidden : int
+        Width of the hidden layer ``W_1``.
+    width : int
+        Width of the token.
+    """
+
+    def __init__(self, dims: Dimensions, hidden: int, width: int):
+        super().__init__()
+        self.embedding = nn.Parameter(torch.randn(dims.n_channels, dims.d_graph))
+        self.norm = nn.LayerNorm(dims.d_graph)
+        self.inner = nn.Linear(dims.n_channels * dims.d_graph, hidden)
+        self.out = nn.Linear(hidden, width)
+        nn.init.zeros_(self.out.weight)
+        nn.init.zeros_(self.out.bias)
+        self.output_dim = width
+
+    def epoch_change(self, delta: torch.Tensor, visible: torch.Tensor) -> torch.Tensor:
+        """Mean change of each epoch over the pairs of recorded electrodes.
+
+        Parameters
+        ----------
+        delta : torch.Tensor
+            The change ``[B, N, T, C, C]``.
+        visible : torch.Tensor
+            ``[B, N, C]``, one where the electrode carries signal in the epoch.
+
+        Returns
+        -------
+        torch.Tensor
+            ``M_e`` ``[B, N, C, C]``.
+        """
+        return delta.mean(2) * (visible.unsqueeze(-1) * visible.unsqueeze(-2))
+
+    def tokens(self, delta: torch.Tensor, visible: torch.Tensor) -> torch.Tensor:
+        """The token of every epoch before the baseline is removed.
+
+        Parameters
+        ----------
+        delta : torch.Tensor
+            The change ``[B, N, T, C, C]``.
+        visible : torch.Tensor
+            ``[B, N, C]``.
+
+        Returns
+        -------
+        torch.Tensor
+            ``k_e`` ``[B, N, width]``.
+        """
+        code = self.norm(self.epoch_change(delta, visible) @ self.embedding / delta.shape[-1] ** 0.5)
+        return self.out(F.gelu(self.inner(code.flatten(-2))))
+
+    def forward(self, delta: torch.Tensor, visible: torch.Tensor) -> torch.Tensor:
+        """Tokens relative to the mean token of the earlier epochs of the run.
+
+        Parameters
+        ----------
+        delta : torch.Tensor
+            The change ``[B, N, T, C, C]``.
+        visible : torch.Tensor
+            ``[B, N, C]``.
+
+        Returns
+        -------
+        torch.Tensor
+            ``k~_e`` ``[B, N, width]``; zero at the first epoch of a run.
+        """
+        token = self.tokens(delta, visible)
+        count = torch.arange(token.shape[1], device=token.device, dtype=token.dtype).view(1, -1, 1)
+        earlier = (token.cumsum(1) - token) / count.clamp(min=1.0)
+        return (token - earlier) * (count > 0)
 
 
 @register("graph_learner", "input_change")

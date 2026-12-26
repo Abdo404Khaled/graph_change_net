@@ -1,0 +1,16 @@
+base: exp15_final.yaml
+description: >-
+  Exp 15 with one change: a new node_skip slot, band_power, adds each electrode's log band
+  powers (7 bands, 0.5-45 Hz, by FFT of the 1 s segment) to its node representation after the
+  signed convolution, through a layer normalisation and a linear map that starts at zero
+  (270 parameters). The second weight-space diagnosis found that N1 and REM separate with a
+  balanced accuracy of 0.840 from the input's per-electrode band content but 0.662 after the graph
+  and the convolution, and that 78-81 % of the first layer's template energy lies above 45 Hz,
+  where the input is empty. The skip reads the masked cells, so a hidden cell adds only a
+  constant. Both stages are retrained; compared with Exp 15 fold 0 directly (same initial
+  weights and random stream).
+model:
+  node_skip:
+    name: band_power
+    bands: [[0.5, 2.0], [2.0, 4.0], [4.0, 8.0], [8.0, 12.0], [12.0, 16.0], [16.0, 30.0], [30.0, 45.0]]
+    epsilon: 1.0e-6

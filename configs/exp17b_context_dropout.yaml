@@ -1,0 +1,10 @@
+base: exp17_stage2_control.yaml
+description: >-
+  Exp 15 (stage 2 from Exp 15's stage-1 weights) with one change: context dropout in stage 2.
+  Each epoch of a training run reaches the context GRU as a zero vector with probability 0.3 and
+  is left out of the loss, so the classifier learns to stage an epoch from its own signal when
+  its history is incomplete. The second weight-space diagnosis found N1 after REM recalled 0.19
+  and after N2 0.47: the context carries the previous stage across the transition. Inference is
+  unchanged. Compared with exp17_stage2_control.
+finetune:
+  context_dropout: 0.3

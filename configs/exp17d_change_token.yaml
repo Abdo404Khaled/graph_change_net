@@ -1,0 +1,16 @@
+base: exp17_stage2_control.yaml
+description: >-
+  Exp 15 (stage 2 from Exp 15's stage-1 weights) with one change: a new change_token slot,
+  baseline_change, gives the classifier one token per epoch made from the epoch's change. The
+  mean of Delta_t over the epoch's segments and its recorded electrode pairs is embedded per
+  electrode, normalised and mapped by a two-layer MLP to 32 values (output layer starts at zero);
+  the mean token of the earlier epochs of the run is subtracted, and the result is joined to the
+  readout vector before the context GRU. Exp 15 does not read the change's content at inference
+  (its mean costs 0.001 kappa), and Exp 16's node-level change message took over the node
+  features and gave the decoder a shortcut; the token never enters the node features, the
+  Transformer or the decoder, and stage 1 is Exp 15's. Compared with exp17_stage2_control.
+model:
+  change_token:
+    name: baseline_change
+    hidden: 32
+    width: 32

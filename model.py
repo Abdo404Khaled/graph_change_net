@@ -29,11 +29,12 @@ NOTEBOOK_PREFIXES = {
 class GraphChangeNet(nn.Module):
     """Sleep staging from a stable electrode graph plus a per-segment change.
 
-    The network is a fixed pipeline of six slots, each filled by the component
+    The network is a fixed pipeline of slots, each filled by the component
     the config names (see ``components.py``)::
 
-        x -> segments -> graph_learner -> graph_conv -> change_encoder -> position -> sequence -> head
-                                                                                    \\-> decoder (stage 1)
+        x -> segments -> graph_learner -> graph_conv -> node_skip -> change_encoder -> position -> sequence
+        sequence -> readout -> [readout vector, change_token(Delta_t)] -> context -> head
+        sequence -> decoder (stage 1)
 
     The modules are built in the order the notebooks created their layers, so
     the same seed gives the same initial weights; ``context`` comes between
@@ -42,6 +43,15 @@ class GraphChangeNet(nn.Module):
     ``Delta_t`` from the graph learner and adds it to the node representations
     after the convolution. It is built last, and its default (``none``) has no
     weights, so every earlier config keeps its initial weights.
+    ``node_skip`` (Exp 17a) adds what the cells themselves carry (their band
+    powers) to the node representations after the convolution; it is built
+    last for the same reason. ``change_token`` (Exp 17d) turns the change of
+    each epoch into a vector joined to the readout vector before the context,
+    so the context reads ``readout.output_dim + change_token.output_dim``
+    values per epoch. It is built just before the context because the
+    context's width depends on it; its default (``none``) has width 0 and no
+    weights, so it draws no random numbers and earlier configs keep their
+    initial weights.
 
     Parameters
     ----------
@@ -76,10 +86,14 @@ class GraphChangeNet(nn.Module):
         width = self.sequence.output_dim
         self.decoder = build_component("decoder", spec.decoder, dims, context_dim=width)
         self.readout = build_component("readout", spec.readout, dims, in_dim=width)
+        self.change_token = build_component("change_token", spec.change_token, dims)
         self.context = build_component("context", spec.context, dims,
-                                       in_dim=self.readout.output_dim)
+                                       in_dim=self.readout.output_dim
+                                       + self.change_token.output_dim)
         self.head = build_component("head", spec.head, dims, in_dim=self.context.output_dim)
         self.change_encoder = build_component("change_encoder", spec.change_encoder, dims)
+        self.node_skip = build_component("node_skip", spec.node_skip, dims,
+                                         sample_rate=cfg.data.sfreq)
 
     def segments(self, x: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
         """Cut windows into segments and hide the masked cells.
@@ -123,16 +137,22 @@ class GraphChangeNet(nn.Module):
         """
         cells = self.segments(x, mask)
         scores, delta, stable = self.graph_learner(cells)
-        hidden = self.position(self.change_encoder(self.graph_conv(cells, scores), delta))
+        hidden = self.graph_conv(cells, scores)
+        hidden = self.position(self.change_encoder(self.node_skip(hidden, cells), delta))
         return hidden, delta, stable
 
-    def forward(self, x: torch.Tensor, elapsed: torch.Tensor | None = None):
+    def forward(self, x: torch.Tensor, elapsed: torch.Tensor | None = None,
+                dropped: torch.Tensor | None = None):
         """Classify windows from the readout of the sequence outputs.
 
         The readout is the last segment for every experiment before Exp 13.
         Runs of consecutive epochs (Exp 14b) go through the backbone and the
         readout one epoch at a time, and the ``context`` component reads the
-        resulting vectors in order before the head.
+        resulting vectors in order before the head. A ``change_token`` with a
+        width above 0 (Exp 17d) appends its token to every epoch's vector; a
+        single window is a run of one epoch, whose token is zero. ``dropped``
+        (``finetune.context_dropout``, Exp 17b) replaces the whole vector of
+        the chosen epochs by zeros before the context reads it.
 
         Parameters
         ----------
@@ -141,6 +161,9 @@ class GraphChangeNet(nn.Module):
         elapsed : torch.Tensor, optional
             Standardised elapsed time ``[B]`` of rolling windows; only a
             readout with ``elapsed_time`` reads it.
+        dropped : torch.Tensor, optional
+            ``[B, N]``, true for the epochs of runs whose vector the context
+            receives as zeros; None leaves every epoch in.
 
         Returns
         -------
@@ -152,10 +175,18 @@ class GraphChangeNet(nn.Module):
             The stable graph ``[C, C]``.
         """
         runs = x.dim() == 4
-        hidden, delta, stable = self.backbone(x.flatten(0, 1) if runs else x)
+        windows = x.flatten(0, 1) if runs else x
+        hidden, delta, stable = self.backbone(windows)
         summary = self.readout(self.sequence(hidden), elapsed)
         if runs:
             summary = summary.unflatten(0, x.shape[:2])
+        if self.change_token.output_dim:
+            shape = x.shape[:2] if runs else (x.shape[0], 1)
+            visible = windows.ne(0).any(-1).to(delta.dtype).unflatten(0, shape)
+            token = self.change_token(delta.unflatten(0, shape), visible)
+            summary = torch.cat([summary, token if runs else token.squeeze(1)], dim=-1)
+        if dropped is not None:
+            summary = summary.masked_fill(dropped.unsqueeze(-1), 0.0)
         return self.head(self.context(summary)), delta, stable
 
     def penalty(self) -> torch.Tensor | float:
@@ -270,15 +301,16 @@ def load_weights(model: nn.Module, path: Path, device: torch.device) -> None:
     model.load_state_dict(state)
 
 
-FRESH_PREFIXES = ("readout.", "context.", "head.")
+FRESH_PREFIXES = ("readout.", "context.", "head.", "change_token.")
 
 
 def load_pretrained_parts(model: nn.Module, path: Path, device: torch.device) -> None:
     """Load the stage-1 weights of another experiment, leaving the classifier parts fresh.
 
-    Stage 1 trains everything except ``readout``, ``context`` and ``head``,
-    so those keep this model's own initialisation and may differ in shape
-    from the other experiment's (``pretrain.init_run``).
+    Stage 1 trains everything except ``readout``, ``context``, ``head`` and
+    ``change_token`` (which only the classifier reads), so those keep this
+    model's own initialisation and may differ in shape from the other
+    experiment's (``pretrain.init_run``).
 
     Parameters
     ----------
