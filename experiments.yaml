@@ -40,5 +40,6 @@ experiments:
   - name: exp18_stage2_control
   - name: exp18_skip_token
   - name: exp18_skip_token_uniform
+  - name: exp19_scaled_change
   - name: exp15_rotation
     enabled: false

@@ -10,6 +10,7 @@ import torch
 import torch.nn.functional as F
 from sklearn.metrics import confusion_matrix
 
+from components import graph_combination
 from config import Config
 
 plt.switch_backend("Agg")
@@ -401,7 +402,7 @@ def scalp_graphs(cfg: Config, stable: np.ndarray, deltas: np.ndarray, coords: np
     data = cfg.data
     layout = scalp_layout(coords)
     mean_delta = deltas[window].mean(0)
-    combined = stable + mean_delta
+    combined = graph_combination(cfg.model.graph_learner["name"])(stable, mean_delta)
     upper = np.triu_indices_from(stable, k=1)
     stable_reference = np.concatenate([np.abs(stable[upper]), np.abs(combined[upper])])
     segments = plotted_segments(cfg)
@@ -499,12 +500,13 @@ def stage_graphs(cfg: Config, stable: np.ndarray, deltas: np.ndarray, stages: np
         ``title -> graph [C, C]``.
     """
     data = cfg.data
+    combine = graph_combination(cfg.model.graph_learner["name"])
     graphs = {"L^S (stable)": stable,
-              "L^S + mean Delta, all test windows": stable + deltas.mean((0, 1))}
+              "L^S + mean Delta, all test windows": combine(stable, deltas.mean((0, 1)))}
     for index, stage in enumerate(data.stages):
         if (stages == index).any():
             mean_change = deltas[stages == index].mean((0, 1))
-            graphs[f"L^S + mean Delta, stage {stage}"] = stable + mean_change
+            graphs[f"L^S + mean Delta, stage {stage}"] = combine(stable, mean_change)
     segment_ms = 1000 * data.window_s / data.n_segments
     for t in plotted_segments(cfg):
         graphs[f"Delta_t={t + 1} ({segment_ms * t:.0f}-{segment_ms * (t + 1):.0f} ms), "

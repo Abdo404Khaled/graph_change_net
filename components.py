@@ -300,6 +300,100 @@ class ResidualChange(nn.Module):
         return stable + delta, delta, stable
 
 
+@register("graph_learner", "residual_scaled_change")
+class ResidualScaledChange(ResidualChange):
+    """The change scales the edges of the stable graph: ``A_t = L^S * (1 + Delta_t)`` (Exp 19).
+
+    ``L^S`` and ``Delta_t`` are computed exactly as in ``residual_change``, with the same parameters, built in the
+    same order, so the same seed gives the same initial weights. Only their combination differs.
+
+    With the sum ``L^S + Delta_t``, the signed convolution divides the positive half of each row by its sum
+    ``r_i = sum_k relu(L^S_ik + Delta_ik)``, so ``d w_ij / d Delta_ij = (1 - w_ij) / r_i``. ``L^S`` is unbounded and
+    ``Delta_t`` is bounded by one, so as ``L^S`` grows the change re-weights each row less (Exp 15: the content of
+    ``Delta_t`` moves a row by 0.03 in L1 out of 2, and replacing ``Delta_t`` by its test-set mean or by another
+    epoch's change costs at most 0.002 kappa).
+
+    Here ``Delta_t`` lies in ``[-1, 1]`` (a cosine times a gate at most one, averaged with its transpose and carried
+    forward by a convex combination), so ``1 + Delta_t >= 0`` and the positive half of a row is
+    ``w_ij = relu(L^S_ij) (1 + Delta_ij) / sum_k relu(L^S_ik) (1 + Delta_ik)``, and likewise the negative half. A
+    common scale of ``L^S`` cancels, so growing ``L^S`` cannot silence the change, and
+    ``d w_ij / d Delta_ij = w_ij (1 - w_ij) / (1 + Delta_ij)`` does not depend on the scale of ``L^S``. The stable
+    graph decides which edges exist and their sign; the change makes each edge weaker, down to removing it at
+    ``Delta = -1``, or stronger, up to doubling it at ``Delta = 1``. The change can neither create an edge where
+    ``L^S`` is zero nor flip a sign, so it cannot bypass ``L^S`` as the separate message of Exp 16 did (there,
+    zeroing ``L^S`` cost +0.000 kappa). ``Delta_t = 0`` gives exactly ``A_t = L^S``.
+
+    Parameters
+    ----------
+    dims : Dimensions
+        Shared sizes.
+    memory : bool
+        Carry the change forward: ``Delta_t = (1 - a) Delta_{t-1} + a delta_t``
+        with a learned ``a``. When false, every segment's change is independent.
+    """
+
+    @staticmethod
+    def combine(stable: torch.Tensor, delta: torch.Tensor) -> torch.Tensor:
+        """Scale every edge of the stable graph by one plus its change.
+
+        The product is linear in ``delta``, so the graph of a mean change is the mean graph.
+
+        Parameters
+        ----------
+        stable : torch.Tensor
+            Stable graph ``[C, C]``.
+        delta : torch.Tensor
+            Change ``[..., C, C]`` in ``[-1, 1]``.
+
+        Returns
+        -------
+        torch.Tensor
+            Signed graph ``L^S * (1 + Delta)``, the shape of ``delta``.
+        """
+        return stable * (1.0 + delta)
+
+    def forward(self, cells: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Build the graph of every segment.
+
+        Parameters
+        ----------
+        cells : torch.Tensor
+            Node features ``[B, T, C, L]``.
+
+        Returns
+        -------
+        scores : torch.Tensor
+            Signed graph ``L^S * (1 + Delta_t)``, ``[B, T, C, C]``.
+        delta : torch.Tensor
+            The change ``[B, T, C, C]``.
+        stable : torch.Tensor
+            The stable graph ``[C, C]``.
+        """
+        stable = self.stable_graph()
+        delta = self.change(cells, stable)
+        if self.use_memory:
+            delta = self.accumulate(delta)
+        return self.combine(stable, delta), delta, stable
+
+
+def graph_combination(name: str):
+    """How a graph learner combines the stable graph and the change, for code that holds only the two.
+
+    Parameters
+    ----------
+    name : str
+        Registered ``graph_learner`` name.
+
+    Returns
+    -------
+    callable
+        ``(stable, delta) -> A``: the learner's ``combine`` when it has one, otherwise the sum.
+    """
+    learner = REGISTRY["graph_learner"].get(name)
+    combine = getattr(learner, "combine", None)
+    return combine if combine is not None else (lambda stable, delta: stable + delta)
+
+
 def visible_electrodes(cells: torch.Tensor) -> torch.Tensor:
     """Which cells carry signal: a hidden or dropped cell is exactly zero over all its samples.
 

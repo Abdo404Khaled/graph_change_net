@@ -1,0 +1,17 @@
+base: exp15_final.yaml
+description: >-
+  Exp 15 with one change: the graph learner becomes residual_scaled_change, so the change scales
+  the edges of the stable graph, A_t = L^S * (1 + Delta_t), instead of being added to them.
+  L^S, the residual, the energy gate, the memory and Delta_t are computed exactly as before, with
+  the same parameters and initial weights. In Exp 15 the change is used only as a constant shift:
+  Delta_t = 0 costs 0.022 kappa (5 folds), but Delta_t replaced by its test-set mean costs 0.001
+  and Delta_t from another epoch 0.002, because row normalisation of L^S + Delta_t makes the
+  change vanish as L^S grows (|L^S| about 20 times the content of Delta_t). After row
+  normalisation the product is invariant to the scale of L^S, and the change acts only along
+  L^S edges, so it can neither be silenced by L^S nor bypass it (Exp 16's separate message made
+  L^S unused). Both stages are retrained; compared with Exp 15 fold 0 directly (same initial
+  weights and random stream).
+model:
+  graph_learner:
+    name: residual_scaled_change
+    memory: true
