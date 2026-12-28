@@ -66,7 +66,7 @@ per-stage F1, shuffled-segment control, reconstruction report, parameter count, 
 | Rotation | 7 groups of 4 nights, every night tested once (20 train / 4 validation) | `exp15_rotation` with `split.test_group=0..6` |
 
 | Dreem DOD-H / DOD-O | 5 groups, every night tested once, 12 / 8 bipolar derivations at 250 Hz | `dod_h`, `dod_o` with `split.test_group=0..4` |
-| Working memory (ds004752) | within one patient, every session tested once, scalp or intracranial EEG | `python scripts/verbal_wm.py --patient sub-11 --modality ieeg` |
+| Working memory (ds004752) | within one patient, every session tested once, scalp or intracranial EEG | `python scripts/verbal_wm.py --task phase --modality ieeg --patient sub-11 --session 0` |
 
 On the other datasets the model, its sizes and its training are those of `exp15_final`; only what
 the recordings force is changed, and each file in `configs/` says what that is. Any baseline with an
@@ -75,6 +75,14 @@ the recordings force is changed, and each file in `configs/` says what that is. 
 ```bash
 python -m baselines.run simplesleepnet ours --experiment dod_h --set split.test_group=0
 ```
+
+**Sampling rate and band.** Recordings are used at their own rate unless a configuration sets
+`data.recorded_hz`, which resamples the filtered signal to `data.sfreq`. The working-memory runs use
+this to compare inputs (`configs/verbal_wm_runs.yaml`): the recorded rate (up to 4,096 Hz) and 1 kHz,
+each with the usual pass band and with the full band, for GraphChangeNet and for the baselines, which
+also run at their own rate and band. Recordings slower than 1 kHz are never upsampled. On Dreem the
+baselines run on our input (EEG at 250 Hz) and on their own (`dod_h_own100`, ...: EEG with eye, chin
+and heart channels at their rate).
 
 Baselines on ANPHY-Sleep use the same nights through the fold files in `baselines/folds/` (`fold0.json`,
 `rot0..6.json`, which `scripts/write_rotation_folds.py` writes from the rotation config).
@@ -103,7 +111,8 @@ python reproduce.py all --resume              # everything, skipping commands wh
 | `baselines_rotation` | published models on the 7 rotation groups |
 | `rotation_simplesleepnet` | SimpleSleepNet on the 7 rotation groups, with our input |
 | `data_dreem`, `dod`, `dod_ablations`, `dod_baselines` | Dreem DOD-H and DOD-O: download and caches, our model, its graph ablations, nine published models |
-| `data_verbal_wm`, `verbal_wm` | ds004752: download; our model, its graph ablations, EEGNet, ShallowConvNet and band power for 12 patients |
+| `data_dreem_own`, `dod_baselines_own` | the published models on Dreem with their own channels and rate |
+| `data_verbal_wm`, `verbal_wm` | ds004752: download; our model at two rates and bands, its graph ablations, EEGNet, ShallowConvNet and band power, 12 patients, one session per command |
 | `analysis` | predictions, paired bootstrap statistics, graph and stage analyses, cost, the paper's tables and figures |
 
 Order and dependencies:
@@ -155,5 +164,5 @@ each ablation and each baseline configuration.
 3. Add it to `experiments.yaml` and run it; add it to `reproduce.yaml` if it belongs to the paper.
 
 The pipeline keeps these invariants: splits are by night, the scaler is fitted on training nights
-only, masking happens before the graph is built, segment `t` sees only segments `1..t`, and the
-1 kHz recordings are never resampled.
+only, masking happens before the graph is built, segment `t` sees only segments `1..t`, and
+recordings are never resampled unless `data.recorded_hz` asks for it.

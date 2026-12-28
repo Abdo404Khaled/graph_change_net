@@ -3,11 +3,13 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+from fractions import Fraction
 from pathlib import Path
 
 import mne
 import numpy as np
 import torch
+from scipy.signal import resample_poly
 from sklearn.preprocessing import RobustScaler
 from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from tqdm.auto import tqdm
@@ -169,6 +171,8 @@ def preprocessing_signature(cfg: Config, channels: list[str]) -> str:
                    tuple(data.stages), data.trial_windows, data.sfreq,
                    data.window_s, data.block_s, data.pad_s, data.highpass, data.lowpass,
                    data.notch, data.filter, data.notch_harmonics, tuple(channels))
+        if data.recorded_hz:
+            payload += (("recorded_hz", data.recorded_hz),)
         return hashlib.sha256(repr(payload).encode()).hexdigest()[:8]
     if data.scored_epochs:
         payload = (("scored_epochs", True), data.window_s, data.block_s, data.pad_s,
@@ -367,6 +371,8 @@ def load_dataset(cfg: Config) -> tuple[Arrays, list[str], np.ndarray]:
     """
     if cfg.data.dataset != "anphy" and not cfg.data.scored_epochs:
         raise ValueError("datasets other than anphy need data.scored_epochs")
+    if cfg.data.recorded_hz and cfg.data.dataset == "anphy":
+        raise ValueError("ANPHY-Sleep is never resampled")
     if cfg.data.reference != "average" and not cfg.data.scored_epochs:
         raise ValueError("data.reference applies to data.scored_epochs only")
     channels, coords = load_montage(cfg)
@@ -625,7 +631,9 @@ def load_recording(cfg: Config, channels: list[str], name: str,
     """Condition one recording of a dataset of ``recordings.py``, using the cache.
 
     The filters, the storage and the returned arrays are those of
-    :func:`load_subject_epochs`. A window without any signal gets an infinite
+    :func:`load_subject_epochs`. With ``data.recorded_hz`` every block is
+    filtered at the recorded rate and then resampled to ``data.sfreq`` with a
+    polyphase anti-aliasing filter. A window without any signal gets an infinite
     peak, so training leaves it out.
 
     Parameters
@@ -652,12 +660,16 @@ def load_recording(cfg: Config, channels: list[str], name: str,
     if not (signal_path.exists() and meta_path.exists()):
         recording = recordings.reader(cfg).open(path, channels)
         window = int(round(data.window_s * data.sfreq))
+        rate = data.recorded_hz or data.sfreq
+        ratio = Fraction(data.sfreq / rate).limit_denominator(10000)
         X = np.empty((len(recording.starts), len(channels), window), dtype=np.float16)
         peak = np.empty(len(X), dtype=np.float32)
         for first, last, lo, hi in recording.blocks:
-            signal = rereference(condition(recording.read(lo, hi), data.sfreq, data), data)
+            signal = rereference(condition(recording.read(lo, hi), rate, data), data)
+            if ratio != 1:
+                signal = resample_poly(signal, ratio.numerator, ratio.denominator, axis=-1)
             for row in range(first, last):
-                start = recording.starts[row] - lo
+                start = int(round((recording.starts[row] - lo) * ratio))
                 epoch = signal[:, start:start + window]
                 X[row] = epoch.astype(np.float16)
                 largest = np.abs(epoch).max()

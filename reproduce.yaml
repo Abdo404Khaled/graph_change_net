@@ -1,6 +1,6 @@
 order: [prepare, final, development, removals, rotation, rotation_ablations, ablations, baselines,
         baselines_rotation, rotation_simplesleepnet, data_dreem, dod, dod_ablations, dod_baselines,
-        data_verbal_wm, verbal_wm, analysis]
+        data_dreem_own, dod_baselines_own, data_verbal_wm, verbal_wm, analysis]
 
 groups:
   prepare:
@@ -155,15 +155,65 @@ groups:
     steps:
       - command: python scripts/download_datasets.py ds004752
 
+  data_dreem_own:
+    description: caches of the published models' own input on Dreem
+    steps:
+      - command: python run.py --only dod_h_own100 dod_h_own128 dod_h_own250 dod_o_own100 dod_o_own128 dod_o_own250 --prepare-data
+
+  dod_baselines_own:
+    description: published models on Dreem with their own channels (EEG, eye, chin, heart) and rate, our split and trainer
+    steps:
+      - command: python -m baselines.run {model} ours --experiment {dataset}_own100 --set split.test_group={group} loader.num_workers=8
+        for: {model: [simplesleepnet, deepsleepnet, graphsleepnet, graphsleepnet_distance, mstgcn, productgraphsleepnet], dataset: [dod_h, dod_o], group: [0, 1, 2, 3, 4]}
+        done: baselines/results/{model}/{dataset}_own100_rot{group}/metrics.json
+      - command: python -m baselines.run {model} ours --experiment {dataset}_own128 --set split.test_group={group} loader.num_workers=8
+        for: {model: [usleep, anysleep], dataset: [dod_h, dod_o], group: [0, 1, 2, 3, 4]}
+        done: baselines/results/{model}/{dataset}_own128_rot{group}/metrics.json
+      - command: python -m baselines.run {model} ours --experiment {dataset}_own250 --set split.test_group={group} loader.num_workers=8
+        for: {model: [graphs4mer], dataset: [dod_h, dod_o], group: [0, 1, 2, 3, 4]}
+        done: baselines/results/{model}/{dataset}_own250_rot{group}/metrics.json
+
   verbal_wm:
     description: >-
-      working memory (ds004752), within patient, whole sessions held out - GraphChangeNet, its graph
-      ablations, EEGNet, ShallowConvNet and band power, on scalp and intracranial EEG
+      working memory (ds004752), within patient, one whole session tested per command - GraphChangeNet
+      at the recorded rate and at 1 kHz, usual and full band, its graph ablations, and the baselines on
+      the same inputs and on their own
     steps:
-      - command: python scripts/verbal_wm.py --patient {patient} --modality {modality}
+      - command: python scripts/verbal_wm.py --task {task} --modality {modality} --patient {patient} --session {session}
         for:
+          task: [phase, load]
           modality: [ieeg, eeg]
+          session: [0, 1, 2]
           patient: [sub-01, sub-02, sub-03, sub-05, sub-06, sub-07, sub-08, sub-11, sub-12, sub-13, sub-14, sub-15]
+        done: runs/verbal_wm_done/{task}_{modality}_{patient}_{session}
+      - command: python scripts/verbal_wm.py --task {task} --modality {modality} --patient {patient} --session {session}
+        for:
+          task: [phase, load]
+          modality: [ieeg, eeg]
+          session: [3]
+          patient: [sub-01, sub-02, sub-06, sub-07, sub-08, sub-11, sub-12, sub-13, sub-14, sub-15]
+        done: runs/verbal_wm_done/{task}_{modality}_{patient}_{session}
+      - command: python scripts/verbal_wm.py --task {task} --modality {modality} --patient {patient} --session {session}
+        for:
+          task: [phase, load]
+          modality: [ieeg, eeg]
+          session: [4, 5]
+          patient: [sub-02, sub-06, sub-11, sub-12, sub-13, sub-14]
+        done: runs/verbal_wm_done/{task}_{modality}_{patient}_{session}
+      - command: python scripts/verbal_wm.py --task {task} --modality {modality} --patient {patient} --session {session}
+        for:
+          task: [phase, load]
+          modality: [ieeg, eeg]
+          session: [6]
+          patient: [sub-02, sub-06, sub-14]
+        done: runs/verbal_wm_done/{task}_{modality}_{patient}_{session}
+      - command: python scripts/verbal_wm.py --task {task} --modality {modality} --patient {patient} --session {session}
+        for:
+          task: [phase, load]
+          modality: [ieeg, eeg]
+          session: [7]
+          patient: [sub-14]
+        done: runs/verbal_wm_done/{task}_{modality}_{patient}_{session}
 
   analysis:
     description: predictions, statistics, graph analyses, cost and the paper's tables and figures, from the finished runs; no training

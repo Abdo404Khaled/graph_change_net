@@ -4,6 +4,8 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
+from baselines.common.layers import LongTemporalConv
+
 
 def limit_norm(module: nn.Module, largest: float) -> None:
     """Keep every filter's norm at or below a limit, as the paper's max-norm constraint does.
@@ -57,7 +59,7 @@ class EEGNet(nn.Module):
         limit_norm(spatial, 1.0)
         width = temporal_filters * depth
         self.features = nn.Sequential(
-            nn.Conv2d(1, temporal_filters, (1, kernel), padding="same", bias=False),
+            LongTemporalConv(temporal_filters, kernel, same=True, bias=False),
             nn.BatchNorm2d(temporal_filters), spatial, nn.BatchNorm2d(width), nn.ELU(),
             nn.AvgPool2d((1, pool)), nn.Dropout(dropout),
             nn.Conv2d(width, width, (1, separable_kernel), padding="same", groups=width,

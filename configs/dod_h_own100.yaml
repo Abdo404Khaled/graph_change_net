@@ -1,0 +1,14 @@
+base: dod_h.yaml
+description: >-
+  Input of the published models on dod_h in their own setting: EEG with eye and chin channels at
+  100 Hz (SimpleSleepNet, DeepSleepNet and the graph models work at 100 Hz). No epoch is
+  dropped for its amplitude, because heart and chin signals exceed the EEG limit. Not used by
+  GraphChangeNet.
+data:
+  signals: [eeg, eog, emg]
+  artifact_uv: 1000000.0
+  recorded_hz: 250.0
+  sfreq: 100.0
+  scaler_stride: 10
+augment:
+  time_roll: 10

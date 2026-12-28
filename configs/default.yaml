@@ -10,6 +10,8 @@ paths:
 data:
   dataset: anphy
   reference: average
+  recorded_hz: 0.0
+  signals: [eeg]
   exclude: []
   patient: ""
   modality: ""

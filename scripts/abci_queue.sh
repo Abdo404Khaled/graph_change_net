@@ -6,6 +6,7 @@
 # Without group names it queues all of them. The two download jobs run first; whatever needs
 # their data waits for them. Results that exist are skipped, so running this again after a
 # failure or a timeout only queues what is missing. DRY_RUN=1 prints the qsub commands.
+# AFTER=<job id> makes the jobs wait for one that is already queued.
 set -euo pipefail
 account="${1:?usage: bash scripts/abci_queue.sh <ABCI group> [group ...]}"
 shift
@@ -30,7 +31,8 @@ submit() {
 declare -A after
 wanted=("$@")
 [ ${#wanted[@]} -gt 0 ] || wanted=(data_dreem data_verbal_wm rotation_ablations rotation_simplesleepnet
-                                   dod dod_ablations dod_baselines verbal_wm)
+                                   dod dod_ablations dod_baselines
+                                   data_dreem_own dod_baselines_own verbal_wm)
 for group in "${wanted[@]}"; do
   read -r pending total < <(python reproduce.py "${group}" --pending)
   if [ "${pending}" -eq 0 ]; then
@@ -39,14 +41,17 @@ for group in "${wanted[@]}"; do
   fi
   queue=rt_HG walltime=24:00:00 needs=""
   case "${group}" in
+    data_dreem_own) queue=rt_HC needs=data_dreem ;;
     data_*) queue=rt_HC ;;
+    dod_baselines_own) needs=data_dreem_own ;;
     dod*) needs=data_dreem ;;
     verbal_wm) needs=data_verbal_wm ;;
     rotation_*) walltime=16:00:00 ;;
   esac
   options=(-P "${account}" -q "${queue}" -l "walltime=${walltime}" -N "${group:0:15}" -v "GROUP=${group}")
-  if [ -n "${needs}" ] && [ -n "${after[${needs}]:-}" ]; then
-    options+=(-W "depend=afterok:${after[${needs}]}")
+  before="${after[${needs:-none}]:-${AFTER:-}}"
+  if [ -n "${before}" ]; then
+    options+=(-W "depend=afterok:${before}")
   fi
   if [[ "${group}" == data_* ]]; then
     id=$(submit "${options[@]}" scripts/abci_group.sh)

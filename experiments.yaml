@@ -71,3 +71,15 @@ experiments:
     enabled: false
   - name: dod_o_no_electrode_graph
     enabled: false
+  - name: dod_h_own100
+    enabled: false
+  - name: dod_h_own128
+    enabled: false
+  - name: dod_h_own250
+    enabled: false
+  - name: dod_o_own100
+    enabled: false
+  - name: dod_o_own128
+    enabled: false
+  - name: dod_o_own250
+    enabled: false

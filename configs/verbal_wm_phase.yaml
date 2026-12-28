@@ -33,7 +33,7 @@ model:
     elapsed_time: false
 loader:
   batch_size: 16
-  num_workers: 4
+  num_workers: 0
 evaluation:
-  curve_batches: 10
+  curve_batches: 0
   reconstruction_batches: 20

@@ -4,6 +4,8 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
+from baselines.common.layers import LongTemporalConv
+
 
 class ShallowConvNet(nn.Module):
     """Temporal and spatial filters followed by log band power, as filter-bank CSP computes it.
@@ -27,7 +29,7 @@ class ShallowConvNet(nn.Module):
                  filters: int, temporal_s: float, pool_s: float, stride_s: float, dropout: float):
         super().__init__()
         self.convolution = nn.Sequential(
-            nn.Conv2d(1, filters, (1, round(temporal_s * sampling_rate))),
+            LongTemporalConv(filters, round(temporal_s * sampling_rate), same=False, bias=True),
             nn.Conv2d(filters, filters, (n_channels, 1), bias=False), nn.BatchNorm2d(filters))
         self.pool = nn.AvgPool2d((1, round(pool_s * sampling_rate)),
                                  (1, max(1, round(stride_s * sampling_rate))))

@@ -1,0 +1,9 @@
+base: dod_h.yaml
+description: >-
+  Input of GraphS4mer on dod_h in its own setting: EEG with eye, chin and heart channels at 250 Hz.
+  No epoch is
+  dropped for its amplitude, because heart and chin signals exceed the EEG limit. Not used by
+  GraphChangeNet.
+data:
+  signals: [eeg, eog, emg]
+  artifact_uv: 1000000.0

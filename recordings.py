@@ -42,13 +42,34 @@ class Recording:
     blocks: list[tuple[int, int, int, int]]
 
 
+EXTRA_POSITIONS = {"EOG1": np.array([-0.055, 0.069, -0.045]), "EOG2": np.array([0.055, 0.069, -0.045]),
+                   "EMG": np.array([0.0, 0.085, -0.115]), "ECG": np.array([-0.05, 0.05, -0.35])}
+
+
+def recorded_rate(data) -> float:
+    """Sampling rate the recordings must have.
+
+    Parameters
+    ----------
+    data : DataConfig
+        ``recorded_hz`` and ``sfreq``.
+
+    Returns
+    -------
+    float
+        Hz.
+    """
+    return data.recorded_hz or data.sfreq
+
+
 def electrode_positions(names: list[str]) -> np.ndarray:
     """Positions of 10-20 electrodes or of bipolar derivations.
 
     Parameters
     ----------
     names : list of str
-        ``C3`` or ``C3_M2``; a derivation sits halfway between its two electrodes.
+        ``C3`` or ``C3_M2``; a derivation sits halfway between its two electrodes. Eye, chin and
+        heart channels get rough positions below the scalp electrodes.
 
     Returns
     -------
@@ -56,7 +77,7 @@ def electrode_positions(names: list[str]) -> np.ndarray:
         ``[n, 3]`` in metres, from MNE's ``standard_1020`` montage.
     """
     positions = mne.channels.make_standard_montage("standard_1020").get_positions()["ch_pos"]
-    positions = {name.upper(): xyz for name, xyz in positions.items()}
+    positions = {name.upper(): xyz for name, xyz in positions.items()} | EXTRA_POSITIONS
     return np.array([np.mean([positions[part.upper()] for part in name.split("_")], axis=0)
                      for name in names], dtype=np.float32)
 
@@ -84,7 +105,7 @@ class DreemReader:
                                     "(download them with scripts/download_datasets.py)")
 
     def montage(self) -> tuple[list[str], np.ndarray]:
-        """EEG derivations present in every recording, and their positions.
+        """Derivations of ``data.signals`` present in every recording, and their positions.
 
         Returns
         -------
@@ -98,9 +119,9 @@ class DreemReader:
         common = None
         for path in self.files:
             with h5py.File(path, "r") as record:
-                names = set(record["signals/eeg"])
+                names = {name for group in self.data.signals for name in record["signals"][group]}
             common = names if common is None else common & names
-        names = sorted(common)
+        names = sorted(common, key=lambda name: ("_" not in name, name))
         return names, electrode_positions(names)
 
     def recordings(self) -> list[tuple[str, Path]]:
@@ -132,18 +153,19 @@ class DreemReader:
         Raises
         ------
         ValueError
-            If the sampling rate is not ``data.sfreq``.
+            If the recording does not have the configured rate.
         """
         import h5py
 
         data = self.data
         with h5py.File(path, "r") as record:
             sfreq = float(record["signals/eeg"].attrs["fs"])
-            if sfreq != data.sfreq:
-                raise ValueError(f"{path.stem}: recorded at {sfreq} Hz, expected {data.sfreq} Hz; "
-                                 "recordings are never resampled")
+            if sfreq != recorded_rate(data):
+                raise ValueError(f"{path.stem}: recorded at {sfreq} Hz, not {recorded_rate(data)} Hz")
             hypnogram = record["hypnogram"][:]
-            signal = np.stack([record["signals/eeg"][name][:] for name in channels])
+            source = {name: record["signals"][group][name] for group in data.signals
+                      for name in record["signals"][group]}
+            signal = np.stack([source[name][:] for name in channels])
         window = int(round(data.window_s * sfreq))
         n_epochs = min(len(hypnogram), signal.shape[1] // window)
         starts = np.arange(n_epochs) * window
@@ -296,14 +318,13 @@ class VerbalWorkingMemoryReader:
         Raises
         ------
         ValueError
-            If the sampling rate is not ``data.sfreq`` or ``data.target`` is unknown.
+            If the recording does not have the configured rate or ``data.target`` is unknown.
         """
         data = self.data
         raw = read_edf(path)
         sfreq = float(raw.info["sfreq"])
-        if sfreq != data.sfreq:
-            raise ValueError(f"{path.name}: recorded at {sfreq} Hz, expected {data.sfreq} Hz; "
-                             "recordings are never resampled")
+        if sfreq != recorded_rate(data):
+            raise ValueError(f"{path.name}: recorded at {sfreq} Hz, not {recorded_rate(data)} Hz")
         signal = raw.get_data(picks=channels)
         periods = [(period, float(onset)) for period, onset in data.trial_windows]
         starts, stage, blocks = [], [], []

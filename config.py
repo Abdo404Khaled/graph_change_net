@@ -50,6 +50,13 @@ class DataConfig:
     reference : str
         ``average`` (common average, the original) or ``none`` (as recorded, for bipolar
         derivations).
+    recorded_hz : float
+        Rate of the recordings when it differs from ``sfreq``; 0 means they are used at the rate
+        they were recorded at (the original). Otherwise the filtered signal is resampled from
+        ``recorded_hz`` to ``sfreq``. Not available for ``anphy``.
+    signals : list of str
+        ``dreem`` only: signal groups read as channels, ``eeg`` alone for our model; ``eog`` and
+        ``emg`` (chin and heart) are used by published models in their own setting.
     exclude : list of str
         Recordings left out by name (``dreem`` only).
     patient, modality : str
@@ -62,7 +69,8 @@ class DataConfig:
         ``verbal_wm`` only: ``[period, onset]`` of every window of a trial, the onset in seconds
         from the trial start.
     sfreq : float
-        Sampling rate in Hz. Recordings are never resampled.
+        Sampling rate in Hz of the signal the models read. Recordings are never resampled unless
+        ``recorded_hz`` says so.
     window_s : float
         Length of one classified window in seconds.
     n_segments : int
@@ -146,6 +154,8 @@ class DataConfig:
 
     dataset: str
     reference: str
+    recorded_hz: float
+    signals: list
     exclude: list
     patient: str
     modality: str

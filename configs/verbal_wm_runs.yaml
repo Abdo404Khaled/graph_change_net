@@ -1,0 +1,19 @@
+length:
+  pretrain: {steps: 10000, patience: 2500, validations: 60}
+  finetune: {steps: 2000, freeze: 200, warmup: 100, patience: 600}
+
+inputs:
+  native: {}
+  1khz: {rate: 1000.0}
+  native_full: {data: {filter: highpass, notch_harmonics: 19}}
+  1khz_full: {rate: 1000.0, data: {filter: highpass, notch_harmonics: 19}}
+  own_eegnet: {rate: 128.0, data: {filter: bandpass, highpass: 1.0, lowpass: 40.0, notch_harmonics: 1}}
+  own_shallowconvnet: {rate: 250.0, data: {filter: bandpass, highpass: 0.5, lowpass: 38.0, notch_harmonics: 1}}
+
+plan:
+  phase:
+    eeg: [native, 1khz]
+    ieeg: [native, 1khz, native_full, 1khz_full]
+  load:
+    eeg: [native, 1khz]
+    ieeg: [native, 1khz]
