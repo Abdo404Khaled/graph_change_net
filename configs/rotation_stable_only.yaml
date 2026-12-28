@@ -1,0 +1,8 @@
+base: exp15_rotation.yaml
+description: >-
+  Ablation stable_only on the rotation: the stable graph alone (A_t = L^S, no change).
+  Everything else is exp15_rotation, so each group pairs with GraphChangeNet on the same test
+  nights and all 28 nights are tested once.
+model:
+  graph_learner:
+    name: stable_only

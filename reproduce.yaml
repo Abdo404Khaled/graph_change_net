@@ -1,4 +1,6 @@
-order: [prepare, final, development, removals, rotation, ablations, baselines, baselines_rotation, analysis]
+order: [prepare, final, development, removals, rotation, rotation_ablations, ablations, baselines,
+        baselines_rotation, rotation_simplesleepnet, data_dreem, dod, dod_ablations, dod_baselines,
+        data_verbal_wm, verbal_wm, analysis]
 
 groups:
   prepare:
@@ -43,6 +45,15 @@ groups:
       - command: python run.py --only exp15_rotation --set split.test_group={group}
         for: {group: [0, 1, 2, 3, 4, 5, 6]}
         done: runs/exp15_rotation_rot{group}/metrics.json
+
+  rotation_ablations:
+    description: the graph ablations on the rotation, so every night is tested once
+    steps:
+      - command: python run.py --only rotation_{name} --set split.test_group={group} loader.num_workers=8
+        for:
+          name: [stable_only, no_memory, input_change, no_electrode_graph]
+          group: [0, 1, 2, 3, 4, 5, 6]
+        done: runs/rotation_{name}_rot{group}/metrics.json
 
   ablations:
     description: mechanism ablations of the graph hierarchy (ablation table, part c) and input settings
@@ -95,6 +106,64 @@ groups:
           model: [graphsleepnet, productgraphsleepnet]
           group: [0, 1, 2, 3, 4, 5, 6]
         done: baselines/results/{model}/cnn2s_rot{group}/metrics.json
+
+  rotation_simplesleepnet:
+    description: SimpleSleepNet on ANPHY-Sleep with our input (EEG only), on the rotation
+    steps:
+      - command: python -m baselines.run simplesleepnet ours --experiment exp15_rotation --set split.test_group={group} loader.num_workers=8
+        for: {group: [0, 1, 2, 3, 4, 5, 6]}
+        done: baselines/results/simplesleepnet/exp15_rotation_rot{group}/metrics.json
+
+  data_dreem:
+    description: download Dreem DOD-H and DOD-O, build their caches, fetch the baselines' upstream code
+    steps:
+      - command: python scripts/download_datasets.py dreem
+        done: data/dreem/dodo/.complete
+      - command: bash scripts/baselines_setup.sh
+      - command: python run.py --only dod_h dod_o --prepare-data
+
+  dod:
+    description: GraphChangeNet on Dreem DOD-H (25 nights) and DOD-O (55 nights); every night tested once
+    steps:
+      - command: python run.py --only {dataset} --set split.test_group={group} loader.num_workers=8
+        for: {dataset: [dod_h, dod_o], group: [0, 1, 2, 3, 4]}
+        done: runs/{dataset}_rot{group}/metrics.json
+
+  dod_ablations:
+    description: the graph ablations on Dreem
+    steps:
+      - command: python run.py --only {dataset}_{name} --set split.test_group={group} loader.num_workers=8
+        for:
+          dataset: [dod_h, dod_o]
+          name: [stable_only, no_memory, input_change, no_electrode_graph]
+          group: [0, 1, 2, 3, 4]
+        done: runs/{dataset}_{name}_rot{group}/metrics.json
+
+  dod_baselines:
+    description: published models on Dreem with our input (EEG only), split and trainer
+    steps:
+      - command: python -m baselines.run {model} ours --experiment {dataset} --set split.test_group={group} loader.num_workers=8
+        for:
+          model: [simplesleepnet, graphs4mer, deepsleepnet, usleep, anysleep, graphsleepnet,
+                  graphsleepnet_distance, mstgcn, productgraphsleepnet]
+          dataset: [dod_h, dod_o]
+          group: [0, 1, 2, 3, 4]
+        done: baselines/results/{model}/{dataset}_rot{group}/metrics.json
+
+  data_verbal_wm:
+    description: download OpenNeuro ds004752
+    steps:
+      - command: python scripts/download_datasets.py ds004752
+
+  verbal_wm:
+    description: >-
+      working memory (ds004752), within patient, whole sessions held out - GraphChangeNet, its graph
+      ablations, EEGNet, ShallowConvNet and band power, on scalp and intracranial EEG
+    steps:
+      - command: python scripts/verbal_wm.py --patient {patient} --modality {modality}
+        for:
+          modality: [ieeg, eeg]
+          patient: [sub-01, sub-02, sub-03, sub-05, sub-06, sub-07, sub-08, sub-11, sub-12, sub-13, sub-14, sub-15]
 
   analysis:
     description: predictions, statistics, graph analyses, cost and the paper's tables and figures, from the finished runs; no training

@@ -1,0 +1,19 @@
+configuration: ours
+description: >-
+  SimpleSleepNet with the layer sizes of its released configuration, in our configuration: EEG
+  only, our preparation and native rate, runs of 20 epochs ending at the scored epoch, our
+  stage-2 trainer from scratch. The authors use EOG and EMG as well, 100 Hz and 21 epochs.
+seed: 0
+network:
+  window_s: 2.0
+  hop_s: 1.0
+  fft_s: 2.56
+  band: [0.5, 45.0]
+  bands: 30
+  cells: 25
+  attention: 25
+  layers: 2
+  dropout: 0.5
+overrides:
+  finetune:
+    freeze_epochs: 0

@@ -108,9 +108,9 @@ class OurProtocolModel(nn.Module):
 
     :func:`train.classify` calls the model on runs of epochs and expects
     ``(logits, delta, extra)``, and its optimiser treats ``head``,
-    ``readout`` and ``context`` as the head and everything else as the
-    backbone. The baseline's final classification layer is the head; the
-    readout and context are empty, and the change term is a zero, so
+    ``readout``, ``context`` and ``change_token`` as the head and everything
+    else as the backbone. The baseline's final classification layer is the
+    head; the other three are empty, and the change term is a zero, so
     ``finetune.delta_penalty`` adds nothing.
 
     Parameters
@@ -126,14 +126,18 @@ class OurProtocolModel(nn.Module):
         self.head = network.classifier
         self.readout = nn.Identity()
         self.context = nn.Identity()
+        self.change_token = nn.Identity()
 
-    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, None]:
+    def forward(self, x: torch.Tensor, dropped: torch.Tensor | None = None
+                ) -> tuple[torch.Tensor, torch.Tensor, None]:
         """Stage logits of every epoch of every run.
 
         Parameters
         ----------
         x : torch.Tensor
             Runs of epochs ``[B, S, C, T]``.
+        dropped : torch.Tensor, optional
+            The trainer's context dropout, which only our own context component can apply.
 
         Returns
         -------
@@ -144,6 +148,8 @@ class OurProtocolModel(nn.Module):
         extra : None
             Unused.
         """
+        if dropped is not None:
+            raise ValueError("finetune.context_dropout is not supported for a baseline")
         logits = self.network(x)
         return logits, logits.new_zeros(1), None
 

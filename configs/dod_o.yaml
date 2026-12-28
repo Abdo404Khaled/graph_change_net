@@ -1,0 +1,10 @@
+base: dod_h.yaml
+description: >-
+  GraphChangeNet (Exp 15, unchanged) on Dreem DOD-O: 55 sleep apnea patients, 8 bipolar EEG
+  derivations at 250 Hz, consensus of five scorers. As dod_h, with a 60 Hz notch and without the
+  one record that has no consensus in the published study (55 of the 56 released files).
+paths:
+  data_root: data/dreem/dodo
+data:
+  notch: 60.0
+  exclude: [5d8e93a5-d26a-436d-bc2c-e9527dc92cbf]

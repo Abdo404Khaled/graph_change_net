@@ -1,0 +1,7 @@
+base: dod_o.yaml
+description: >-
+  Ablation input_change on dod_o: the change computed from the input segment instead of its residual under L^S.
+model:
+  graph_learner:
+    name: input_change
+    memory: true

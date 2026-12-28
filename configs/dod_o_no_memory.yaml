@@ -1,0 +1,6 @@
+base: dod_o.yaml
+description: >-
+  Ablation no_memory on dod_o: the change not accumulated over the seconds.
+model:
+  graph_learner:
+    memory: false

@@ -1,0 +1,8 @@
+base: verbal_wm_phase.yaml
+description: >-
+  As verbal_wm_phase, from the intracranial electrodes. The pass band goes up to 140 Hz, because
+  high-gamma activity is recorded there; the line frequency is notched with its first harmonic (100 Hz).
+data:
+  modality: ieeg
+  lowpass: 140.0
+  notch_harmonics: 2

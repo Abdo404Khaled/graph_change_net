@@ -1,0 +1,23 @@
+base: exp15_final.yaml
+description: >-
+  GraphChangeNet (Exp 15, unchanged) on Dreem DOD-H: 25 healthy adults, 12 bipolar EEG
+  derivations at 250 Hz, consensus of five scorers. Five test groups, so every night is tested
+  once. What the data force: no common average (the channels are bipolar derivations), a 50 Hz
+  notch, and settings given in samples at 1 kHz kept at the same duration (STFT windows, time
+  shift, scaler stride). Everything else is Exp 15.
+paths:
+  data_root: data/dreem/dodh
+data:
+  dataset: dreem
+  reference: none
+  sfreq: 250.0
+  notch: 50.0
+  scaler_stride: 25
+split:
+  n_folds: 0
+  n_test_groups: 5
+  test_group: 0
+augment:
+  time_roll: 25
+pretrain:
+  stft_sizes: [64, 128, 256]

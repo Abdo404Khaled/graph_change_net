@@ -102,7 +102,7 @@ def run_our_configuration(spec: dict, settings: dict, out_dir: Path, quick: bool
         If the sampling rate or channel count differs from the reference data.
     """
     cfg = load_reference_config(Path(settings["reference_run"]))
-    channels, _ = data.read_montage(data.find_montage(cfg.paths.data_root))
+    channels, _ = data.load_montage(cfg)
     signal = spec["signal"]
     if signal["sampling_rate"] != cfg.data.sfreq or signal["in_channels"] != len(channels):
         raise ValueError(f"ours.yaml expects {signal['in_channels']} channels at "

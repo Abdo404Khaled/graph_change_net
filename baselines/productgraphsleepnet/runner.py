@@ -40,7 +40,7 @@ def run(spec: dict, settings: dict, out_dir: Path, quick: bool) -> dict:
     if spec["configuration"] == "ours":
         torch.manual_seed(spec["seed"])
         cfg = load_reference_config(Path(settings["reference_run"]))
-        channels, _ = data.read_montage(data.find_montage(cfg.paths.data_root))
+        channels, _ = data.load_montage(cfg)
         network = ProductGraphSleepNetRuns(len(channels), cfg.data.sfreq, spec["window"],
                                            spec["backbone"])
         return run_graph_ours(network, settings, spec["overrides"], out_dir, quick,

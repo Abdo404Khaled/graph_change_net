@@ -1,0 +1,17 @@
+stable_only:
+  model:
+    graph_learner:
+      name: stable_only
+no_memory:
+  model:
+    graph_learner:
+      memory: false
+input_change:
+  model:
+    graph_learner:
+      name: input_change
+      memory: true
+no_electrode_graph:
+  model:
+    graph_learner:
+      name: no_graph

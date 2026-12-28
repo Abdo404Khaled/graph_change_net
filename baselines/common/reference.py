@@ -98,7 +98,7 @@ def scored_epochs(cfg: Config, subjects: list[str]) -> dict[str, dict[str, np.nd
     FileNotFoundError
         If a subject has no cached epochs for this configuration.
     """
-    channels, _ = data.read_montage(data.find_montage(cfg.paths.data_root))
+    channels, _ = data.load_montage(cfg)
     signature = data.preprocessing_signature(cfg, channels)
     table = {}
     for subject in subjects:

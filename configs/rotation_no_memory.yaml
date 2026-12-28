@@ -1,0 +1,8 @@
+base: exp15_rotation.yaml
+description: >-
+  Ablation no_memory on the rotation: the change not accumulated over the seconds.
+  Everything else is exp15_rotation, so each group pairs with GraphChangeNet on the same test
+  nights and all 28 nights are tested once.
+model:
+  graph_learner:
+    memory: false

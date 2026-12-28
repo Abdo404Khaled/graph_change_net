@@ -28,6 +28,13 @@ pip install -r requirements.txt              # install torch for your CUDA versi
 python scripts/download_anphy.py             # 86 GB of zips, about 132 GB unpacked, into data/anphy/
 ```
 
+Two more datasets are supported ([recordings.py](recordings.py)):
+
+```bash
+python scripts/download_datasets.py dreem      # DOD-H and DOD-O (Zenodo 15900394), 58 GB of zips
+python scripts/download_datasets.py ds004752   # verbal working memory (OpenNeuro), 11 GB
+```
+
 The first run filters every night (60 Hz notch, 0.5–45 Hz band-pass, average reference) and caches
 it in `cache_v0/`. The whole-night cache takes about 133 GB. Cache names hash every preprocessing
 setting, so changing one builds a new cache instead of reusing a stale one.
@@ -58,7 +65,18 @@ per-stage F1, shuffled-segment control, reconstruction report, parameter count, 
 | Five folds | the same 5 test nights; training and validation rotate | `split.fold=0..4` |
 | Rotation | 7 groups of 4 nights, every night tested once (20 train / 4 validation) | `exp15_rotation` with `split.test_group=0..6` |
 
-Baselines use the same nights through the fold files in `baselines/folds/` (`fold0.json`,
+| Dreem DOD-H / DOD-O | 5 groups, every night tested once, 12 / 8 bipolar derivations at 250 Hz | `dod_h`, `dod_o` with `split.test_group=0..4` |
+| Working memory (ds004752) | within one patient, every session tested once, scalp or intracranial EEG | `python scripts/verbal_wm.py --patient sub-11 --modality ieeg` |
+
+On the other datasets the model, its sizes and its training are those of `exp15_final`; only what
+the recordings force is changed, and each file in `configs/` says what that is. Any baseline with an
+`ours.yaml` runs on the data and split of any experiment:
+
+```bash
+python -m baselines.run simplesleepnet ours --experiment dod_h --set split.test_group=0
+```
+
+Baselines on ANPHY-Sleep use the same nights through the fold files in `baselines/folds/` (`fold0.json`,
 `rot0..6.json`, which `scripts/write_rotation_folds.py` writes from the rotation config).
 
 ## Reproducing the paper
@@ -79,9 +97,13 @@ python reproduce.py all --resume              # everything, skipping commands wh
 | `development` | the runs that built the final model, five folds each |
 | `removals` | the final model without stage 1, epoch context or the staging task, five folds each |
 | `rotation` | GraphChangeNet on the 7 rotation groups |
+| `rotation_ablations` | four graph ablations on the 7 rotation groups |
 | `ablations` | mechanism ablations of the graph hierarchy (fold 0) and input settings (fold 0 or five folds) |
 | `baselines` | published models on the single split: native, unified input, causal and shared-CNN configurations |
 | `baselines_rotation` | published models on the 7 rotation groups |
+| `rotation_simplesleepnet` | SimpleSleepNet on the 7 rotation groups, with our input |
+| `data_dreem`, `dod`, `dod_ablations`, `dod_baselines` | Dreem DOD-H and DOD-O: download and caches, our model, its graph ablations, nine published models |
+| `data_verbal_wm`, `verbal_wm` | ds004752: download; our model, its graph ablations, EEGNet, ShallowConvNet and band power for 12 patients |
 | `analysis` | predictions, paired bootstrap statistics, graph and stage analyses, cost, the paper's tables and figures |
 
 Order and dependencies:
@@ -91,8 +113,16 @@ Order and dependencies:
 - `exp14b_epoch_context` starts from the stage-1 weights of `exp14a_scored_epochs` on the same fold.
 - `analysis` reads the outputs of every training group.
 
-Every other command is independent, so on a cluster each command can be one job. The PBS scripts in
-`scripts/abci_*.sh` are examples: one experiment per job and an array over folds or rotation groups.
+Every other command is independent, so on a cluster each command can be one job. On ABCI one command
+queues the downloads, the ablations, the new datasets and the baselines, with their dependencies;
+running it again queues only what is missing:
+
+```bash
+bash scripts/abci_queue.sh <group>              # DRY_RUN=1 prints the qsub commands
+bash scripts/abci_queue.sh <group> dod          # only some groups of reproduce.yaml
+```
+
+The other PBS scripts in `scripts/abci_*.sh` run one experiment per job.
 
 One GraphChangeNet run takes 7.5–10 h on one H200. The paper uses 78 runs of our model and its
 ablations, plus 115 baseline runs. The `analysis` outputs go to `analysis/results/`, and the
@@ -104,6 +134,7 @@ tables and figures go to `analysis/results/paper/`.
 run.py, train.py, evaluate.py      entry point, two-stage training, metrics and controls
 model.py, components.py            GraphChangeNet and its registered components (one per slot)
 data.py, config.py, plots.py       loading, caching and splits; config schema; figures
+recordings.py                      readers of the Dreem and working-memory recordings
 configs/                           default.yaml and one file per experiment
 experiments.yaml                   runnable experiments
 reproduce.py, reproduce.yaml       bulk reproduction of the paper

@@ -8,6 +8,13 @@ paths:
   runs_dir: runs
 
 data:
+  dataset: anphy
+  reference: average
+  exclude: []
+  patient: ""
+  modality: ""
+  target: ""
+  trial_windows: []
   sfreq: 1000.0
   window_s: 1.0
   n_segments: 5

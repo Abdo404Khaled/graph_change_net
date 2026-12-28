@@ -13,7 +13,9 @@ Examples
 ``python reproduce.py final rotation --dry-run``
     print the commands of two groups without running them;
 ``python reproduce.py all --resume``
-    everything in the plan's order, skipping commands whose output exists.
+    everything in the plan's order, skipping commands whose output exists;
+``python reproduce.py dod --index 3 --resume``
+    only the third command of a group, for the array jobs of ``scripts/abci_queue.sh``.
 """
 from __future__ import annotations
 
@@ -102,6 +104,10 @@ def main() -> None:
                         help="print the commands without running them")
     parser.add_argument("--resume", action="store_true",
                         help="skip commands whose output already exists")
+    parser.add_argument("--index", type=int, default=None,
+                        help="run only this command of the group, counted from 1")
+    parser.add_argument("--pending", action="store_true",
+                        help="print how many commands of a group are unfinished, and how many it has")
     args = parser.parse_args()
     if args.list or not args.groups:
         for name in plan["order"]:
@@ -112,9 +118,20 @@ def main() -> None:
     unknown = [name for name in groups if name not in plan["groups"]]
     if unknown:
         parser.error(f"unknown group(s) {unknown}; choose from all, {', '.join(plan['order'])}")
+    if args.pending:
+        for group in groups:
+            marks = [done for _, done in commands_of(plan, group)]
+            print(sum(done is None or not done.exists() for done in marks), len(marks))
+        return
+    if args.index is not None and (len(groups) != 1 or not
+                                   1 <= args.index <= len(commands_of(plan, groups[0]))):
+        parser.error("--index needs one group and a command it has")
     for group in groups:
         print(f"## {group}: {plan['groups'][group]['description']}", flush=True)
-        for command, done in commands_of(plan, group):
+        commands = commands_of(plan, group)
+        if args.index is not None:
+            commands = commands[args.index - 1:args.index]
+        for command, done in commands:
             if args.resume and done is not None and done.exists():
                 print(f"done  {command}", flush=True)
                 continue

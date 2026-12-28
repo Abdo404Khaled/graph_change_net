@@ -40,7 +40,7 @@ def run(spec: dict, settings: dict, out_dir: Path, quick: bool) -> dict:
     if spec["configuration"] == "ours":
         torch.manual_seed(spec["seed"])
         cfg = load_reference_config(Path(settings["reference_run"]))
-        channels, coordinates = data.read_montage(data.find_montage(cfg.paths.data_root))
+        channels, coordinates = data.load_montage(cfg)
         network = MSTGCNRuns(len(channels), spec["feature_net"], spec["window"],
                              distance_adjacency(coordinates, spec["sigma"]))
         return run_graph_ours(network, settings, spec["overrides"], out_dir, quick,

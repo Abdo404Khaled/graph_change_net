@@ -28,6 +28,26 @@ baselines/
 Models: `anysleep`, `usleep`, `deepsleepnet`, `cbramod` and `hypnopc` are runnable. `mtssrl_md`
 documents a paper with ANPHY results but no released code.
 
+`simplesleepnet`, `graphs4mer`, `eegnet`, `shallowconvnet` and `bandpower` have only the unified
+configuration (`ours.yaml`). They are built for the channels and rate of whatever experiment they
+run on:
+
+```bash
+python -m baselines.run <model> ours --experiment <config> --set split.test_group=0
+```
+
+| Model | Source | Differences from the source |
+|---|---|---|
+| `simplesleepnet` | dreem-learning-open @ 39286e2 (MIT), rewritten | EEG only, native rate instead of 100 Hz, 20 epochs instead of 21, 0.5-45 Hz bins |
+| `graphs4mer` | tsy935/graphs4mer @ b34dbd9 (MIT); its S4 layers are imported | EEG only, no graph regularisation, the GINE layer written for dense graphs |
+| `eegnet` | Lawhern et al. 2018, rewritten | sizes given in seconds |
+| `shallowconvnet` | Schirrmeister et al. 2017, rewritten | sizes given in seconds |
+| `bandpower` | log band power and logistic regression | |
+
+`--experiment` works for every model with an `ours.yaml`, except `cbramod`, whose patch encoder needs
+a multiple of 200 Hz. Channel counts, rates and epoch lengths are filled in, and MSTGCN's first
+kernels keep their duration.
+
 Graph baselines: `graphsleepnet`, `graphsleepnet_distance`, `mstgcn` and `productgraphsleepnet`
 are the published graph sleep models (one electrode graph per 30 s epoch). They share one
 upstream, sleep-graph-benchmark, cloned into `sleepgraph/upstream/`; `sleepgraph/` holds the

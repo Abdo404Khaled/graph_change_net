@@ -11,3 +11,6 @@ plotly>=5.0         # 7.1.0
 tqdm>=4.60          # 4.70.1
 pyyaml>=6.0         # 6.0.3
 pandas>=2.0         # 3.0.5, baselines/hypnopc only (upstream's per-night interpolation)
+h5py>=3.10          # 3.x, the Dreem recordings
+einops>=0.7         # baselines/graphs4mer only (upstream's S4 layers)
+opt_einsum>=3.3     # baselines/graphs4mer only

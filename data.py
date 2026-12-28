@@ -12,6 +12,7 @@ from sklearn.preprocessing import RobustScaler
 from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from tqdm.auto import tqdm
 
+import recordings
 from config import Config
 
 mne.set_log_level("ERROR")
@@ -69,6 +70,26 @@ def read_montage(path: Path) -> tuple[list[str], np.ndarray]:
             names.append(parts[0].strip().upper())
             coords.append([float(v) for v in parts[1:4]])
     return names, np.asarray(coords, dtype=np.float32)
+
+
+def load_montage(cfg: Config) -> tuple[list[str], np.ndarray]:
+    """Channels of the configured dataset and their positions.
+
+    Parameters
+    ----------
+    cfg : Config
+        Run settings.
+
+    Returns
+    -------
+    names : list of str
+        Channel names.
+    coords : np.ndarray
+        ``[C, 3]``.
+    """
+    if cfg.data.dataset == "anphy":
+        return read_montage(find_montage(cfg.paths.data_root))
+    return recordings.reader(cfg).montage()
 
 
 def find_subjects(root: Path) -> list[tuple[str, Path, Path]]:
@@ -143,6 +164,12 @@ def preprocessing_signature(cfg: Config, channels: list[str]) -> str:
         Eight hexadecimal characters that go into the cache file names.
     """
     data = cfg.data
+    if data.dataset != "anphy":
+        payload = (data.dataset, data.reference, data.patient, data.modality, data.target,
+                   tuple(data.stages), data.trial_windows, data.sfreq,
+                   data.window_s, data.block_s, data.pad_s, data.highpass, data.lowpass,
+                   data.notch, data.filter, data.notch_harmonics, tuple(channels))
+        return hashlib.sha256(repr(payload).encode()).hexdigest()[:8]
     if data.scored_epochs:
         payload = (("scored_epochs", True), data.window_s, data.block_s, data.pad_s,
                    data.highpass, data.lowpass, data.notch, tuple(channels))
@@ -150,6 +177,8 @@ def preprocessing_signature(cfg: Config, channels: list[str]) -> str:
             payload += (("filter", data.filter),)
         if data.notch_harmonics != 1:
             payload += (("notch_harmonics", data.notch_harmonics),)
+        if data.reference != "average":
+            payload += (("reference", data.reference),)
         return hashlib.sha256(repr(payload).encode()).hexdigest()[:8]
     payload = (data.blocks_per_subject, data.block_s, data.pad_s, data.window_s,
                data.highpass, data.lowpass, data.notch, tuple(channels))
@@ -336,7 +365,11 @@ def load_dataset(cfg: Config) -> tuple[Arrays, list[str], np.ndarray]:
     coords : np.ndarray
         Electrode coordinates ``[C, 3]``.
     """
-    channels, coords = read_montage(find_montage(cfg.paths.data_root))
+    if cfg.data.dataset != "anphy" and not cfg.data.scored_epochs:
+        raise ValueError("datasets other than anphy need data.scored_epochs")
+    if cfg.data.reference != "average" and not cfg.data.scored_epochs:
+        raise ValueError("data.reference applies to data.scored_epochs only")
+    channels, coords = load_montage(cfg)
     if cfg.data.channel_subset:
         wanted = [name.upper() for name in cfg.data.channel_subset]
         missing = sorted(set(wanted) - set(channels))
@@ -346,7 +379,10 @@ def load_dataset(cfg: Config) -> tuple[Arrays, list[str], np.ndarray]:
         channels, coords = [channels[i] for i in keep], coords[keep]
     if (cfg.data.filter != "bandpass" or cfg.data.notch_harmonics != 1) and not cfg.data.scored_epochs:
         raise ValueError("data.filter and data.notch_harmonics apply to data.scored_epochs only")
-    subjects = find_subjects(cfg.paths.data_root)
+    if cfg.data.dataset == "anphy":
+        subjects = find_subjects(cfg.paths.data_root)
+    else:
+        subjects = [(name, path, None) for name, path in recordings.reader(cfg).recordings()]
     if cfg.data.max_subjects:
         subjects = subjects[:cfg.data.max_subjects]
 
@@ -358,7 +394,9 @@ def load_dataset(cfg: Config) -> tuple[Arrays, list[str], np.ndarray]:
     bar = tqdm(subjects, desc="subjects")
     for subject, edf_path, hyp_path in bar:
         if cfg.data.scored_epochs:
-            epochs = load_subject_epochs(cfg, channels, subject, edf_path, hyp_path)
+            epochs = (load_subject_epochs(cfg, channels, subject, edf_path, hyp_path)
+                      if cfg.data.dataset == "anphy"
+                      else load_recording(cfg, channels, subject, edf_path))
             y = epochs["stage"][epochs["stage"] >= 0].astype(np.int64)
             bar.write(epoch_summary(cfg, subject, epochs))
             if len(y):
@@ -555,6 +593,86 @@ def condition(signal: np.ndarray, sfreq: float, data) -> np.ndarray:
     return mne.filter.filter_data(signal, sfreq, data.highpass, lowpass, verbose=False)
 
 
+def rereference(signal: np.ndarray, data) -> np.ndarray:
+    """Apply ``data.reference`` to a filtered block.
+
+    Parameters
+    ----------
+    signal : np.ndarray
+        ``[C, samples]``.
+    data : DataConfig
+        ``reference``.
+
+    Returns
+    -------
+    np.ndarray
+        The block minus its common average, or unchanged.
+
+    Raises
+    ------
+    ValueError
+        If ``data.reference`` is unknown.
+    """
+    if data.reference == "none":
+        return signal
+    if data.reference != "average":
+        raise ValueError(f"data.reference must be average or none, not {data.reference!r}")
+    return signal - signal.mean(axis=0, keepdims=True)
+
+
+def load_recording(cfg: Config, channels: list[str], name: str,
+                   path: Path) -> dict[str, np.ndarray]:
+    """Condition one recording of a dataset of ``recordings.py``, using the cache.
+
+    The filters, the storage and the returned arrays are those of
+    :func:`load_subject_epochs`. A window without any signal gets an infinite
+    peak, so training leaves it out.
+
+    Parameters
+    ----------
+    cfg : Config
+        Run settings.
+    channels : list of str
+        Channels to keep, in order.
+    name : str
+        Recording id, used in the cache file names.
+    path : Path
+        The recording.
+
+    Returns
+    -------
+    dict
+        ``X`` ``[n, C, samples]`` float16 microvolts (read-only memory map), ``stage``, ``onset``
+        and ``peak`` per window.
+    """
+    data = cfg.data
+    stem = f"{name}_{preprocessing_signature(cfg, channels)}_epochs"
+    signal_path = cfg.paths.cache_dir / f"{stem}.npy"
+    meta_path = cfg.paths.cache_dir / f"{stem}_meta.npz"
+    if not (signal_path.exists() and meta_path.exists()):
+        recording = recordings.reader(cfg).open(path, channels)
+        window = int(round(data.window_s * data.sfreq))
+        X = np.empty((len(recording.starts), len(channels), window), dtype=np.float16)
+        peak = np.empty(len(X), dtype=np.float32)
+        for first, last, lo, hi in recording.blocks:
+            signal = rereference(condition(recording.read(lo, hi), data.sfreq, data), data)
+            for row in range(first, last):
+                start = recording.starts[row] - lo
+                epoch = signal[:, start:start + window]
+                X[row] = epoch.astype(np.float16)
+                largest = np.abs(epoch).max()
+                peak[row] = largest if largest > 0 else np.inf
+        cfg.paths.cache_dir.mkdir(parents=True, exist_ok=True)
+        partial = cfg.paths.cache_dir / f"{stem}.{os.getpid()}.partial.npy"
+        np.save(partial, X)
+        os.replace(partial, signal_path)
+        partial_meta = cfg.paths.cache_dir / f"{stem}_meta.{os.getpid()}.partial.npz"
+        np.savez(partial_meta, stage=recording.stage, onset=recording.onset, peak=peak)
+        os.replace(partial_meta, meta_path)
+    meta = np.load(meta_path)
+    return {"X": np.load(signal_path, mmap_mode="r"), **{key: meta[key] for key in meta.files}}
+
+
 def load_subject_epochs(cfg: Config, channels: list[str], subject: str, edf_path: Path,
                         hyp_path: Path) -> dict[str, np.ndarray]:
     """Condition one whole night into its scored epochs, using the cache.
@@ -633,8 +751,7 @@ def load_subject_epochs(cfg: Config, channels: list[str], subject: str, edf_path
         last = min(first + rows_per_block, len(starts))
         begin, end = int(starts[first]), int(starts[last - 1]) + epoch_n
         lo, hi = max(0, begin - pad_n), min(raw.n_times, end + pad_n)
-        signal = condition(raw.get_data(start=lo, stop=hi) * 1e6, sfreq, data)
-        signal = signal - signal.mean(axis=0, keepdims=True)
+        signal = rereference(condition(raw.get_data(start=lo, stop=hi) * 1e6, sfreq, data), data)
         epochs = signal[:, begin - lo:end - lo].reshape(len(keep), last - first, epoch_n)
         epochs = epochs.transpose(1, 0, 2)
         X[first:last] = epochs.astype(np.float16)

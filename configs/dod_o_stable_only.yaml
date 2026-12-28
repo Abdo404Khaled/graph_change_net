@@ -1,0 +1,6 @@
+base: dod_o.yaml
+description: >-
+  Ablation stable_only on dod_o: the stable graph alone (A_t = L^S, no change).
+model:
+  graph_learner:
+    name: stable_only

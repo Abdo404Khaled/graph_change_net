@@ -21,6 +21,13 @@ if [ ! -d "${sleepgraph}/.git" ]; then
 fi
 git -C "${sleepgraph}" checkout --quiet "${sleepgraph_commit}"
 
+graphs4mer=baselines/graphs4mer/upstream
+graphs4mer_commit=b34dbd9704722b9a2b64235828837b8393469b91
+if [ ! -d "${graphs4mer}/.git" ]; then
+  git clone https://github.com/tsy935/graphs4mer "${graphs4mer}"
+fi
+git -C "${graphs4mer}" checkout --quiet "${graphs4mer_commit}"
+
 weights=baselines/cbramod/weights/pretrained_weights.pth
 weights_sha256=0792cb808c14e6b7a2bb2ce1dff379bc47bc54c49a779825bdfeb33bf8157178
 if [ ! -f "${weights}" ]; then

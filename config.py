@@ -44,6 +44,23 @@ class DataConfig:
 
     Parameters
     ----------
+    dataset : str
+        ``anphy`` (ANPHY-Sleep), ``dreem`` (Dreem DOD-H or DOD-O) or ``verbal_wm`` (OpenNeuro
+        ds004752); the last two are read by ``recordings.py`` and need ``scored_epochs``.
+    reference : str
+        ``average`` (common average, the original) or ``none`` (as recorded, for bipolar
+        derivations).
+    exclude : list of str
+        Recordings left out by name (``dreem`` only).
+    patient, modality : str
+        ``verbal_wm`` only: the patient's folder, and ``eeg`` (scalp) or ``ieeg`` (intracranial).
+        Its sessions take the role of subjects in the split.
+    target : str
+        ``verbal_wm`` only: ``phase`` (the period a window lies in) or ``set_size`` (the number
+        of letters held in memory).
+    trial_windows : list
+        ``verbal_wm`` only: ``[period, onset]`` of every window of a trial, the onset in seconds
+        from the trial start.
     sfreq : float
         Sampling rate in Hz. Recordings are never resampled.
     window_s : float
@@ -127,6 +144,13 @@ class DataConfig:
         ``context_epochs - 1`` earlier epochs.
     """
 
+    dataset: str
+    reference: str
+    exclude: list
+    patient: str
+    modality: str
+    target: str
+    trial_windows: list
     sfreq: float
     window_s: float
     n_segments: int

@@ -1,0 +1,15 @@
+base: verbal_wm_phase.yaml
+description: >-
+  As verbal_wm_phase, but the class is the number of letters held in memory (4, 6 or 8), from
+  the 3 s maintenance period, when nothing is on the screen. Twelve 250 ms segments per window.
+data:
+  target: set_size
+  trial_windows: [[maintenance, 3.0]]
+  stages: [load4, load6, load8]
+  window_s: 3.0
+  n_segments: 12
+model:
+  readout:
+    name: attention_pool
+    tokens: 12
+    elapsed_time: false

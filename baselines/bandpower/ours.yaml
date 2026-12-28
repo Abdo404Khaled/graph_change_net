@@ -1,0 +1,6 @@
+configuration: ours
+description: >-
+  Log power per channel in seven bands and a balanced logistic regression, on our preparation and
+  split; the regularisation is chosen on the validation recordings.
+bands: [[1, 4], [4, 8], [8, 13], [13, 30], [30, 45], [55, 95], [105, 140]]
+regularisation: [0.001, 0.01, 0.1, 1.0]

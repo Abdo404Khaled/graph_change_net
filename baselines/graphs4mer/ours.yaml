@@ -1,0 +1,17 @@
+configuration: ours
+description: >-
+  GraphS4mer with the sizes of its DOD-H script (scripts/run_dodh.sh), in our configuration: EEG
+  only, our preparation, split and stage-2 trainer from scratch. Each epoch is classified alone.
+seed: 0
+network:
+  interval_s: 10.0
+  hidden: 128
+  state: 64
+  layers: 4
+  neighbours: 3
+  residual_weight: 0.6
+  threshold: 0.1
+  dropout: 0.4
+overrides:
+  finetune:
+    freeze_epochs: 0

@@ -1,0 +1,6 @@
+base: dod_h.yaml
+description: >-
+  Ablation no_electrode_graph on dod_h: no electrode graph (every edge zero).
+model:
+  graph_learner:
+    name: no_graph

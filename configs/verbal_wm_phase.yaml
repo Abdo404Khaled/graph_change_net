@@ -1,0 +1,39 @@
+base: exp15b_no_context.yaml
+description: >-
+  GraphChangeNet (Exp 15) on OpenNeuro ds004752, a verbal working-memory task: which period of
+  the trial (encoding, maintenance, retrieval) a 1 s window comes from, within one patient, with
+  whole sessions held out. Windows start one second or later after the trial onset and end one
+  second or more before its end, because the files hold trials end to end. Four 250 ms segments
+  per window. No epoch context: the position of a window in its trial would give the answer
+  away. scripts/verbal_wm.py sets the patient, modality, rate and the settings given in samples.
+paths:
+  data_root: data/openneuro_ds004752/ds004752-download
+data:
+  dataset: verbal_wm
+  patient: sub-11
+  modality: eeg
+  target: phase
+  trial_windows: [[encoding, 1.0], [encoding, 2.0], [maintenance, 3.0], [maintenance, 4.0],
+                  [maintenance, 5.0], [retrieval, 6.0]]
+  stages: [encoding, maintenance, retrieval]
+  sfreq: 4000.0
+  window_s: 1.0
+  n_segments: 4
+  notch: 50.0
+  artifact_uv: 60000.0
+  pretrain_unlabeled: false
+split:
+  n_folds: 0
+  n_test_groups: 6
+  test_group: 0
+model:
+  readout:
+    name: attention_pool
+    tokens: 4
+    elapsed_time: false
+loader:
+  batch_size: 16
+  num_workers: 4
+evaluation:
+  curve_batches: 10
+  reconstruction_batches: 20

@@ -131,7 +131,7 @@ def run_our_configuration(spec: dict, settings: dict, out_dir: Path, quick: bool
         If an epoch is not a whole number of patches, or the channel order is unknown.
     """
     cfg = load_reference_config(ROOT / settings["reference_run"], spec["overrides"])
-    channels, coords = data.read_montage(data.find_montage(cfg.paths.data_root))
+    channels, coords = data.load_montage(cfg)
     epoch_samples = int(round(cfg.data.window_s * cfg.data.sfreq))
     patch_samples = spec["model"]["patch_samples"]
     if epoch_samples % patch_samples:

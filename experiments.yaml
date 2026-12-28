@@ -43,3 +43,31 @@ experiments:
   - name: exp19_scaled_change
   - name: exp15_rotation
     enabled: false
+  - name: rotation_stable_only
+    enabled: false
+  - name: rotation_no_memory
+    enabled: false
+  - name: rotation_input_change
+    enabled: false
+  - name: rotation_no_electrode_graph
+    enabled: false
+  - name: dod_h
+    enabled: false
+  - name: dod_o
+    enabled: false
+  - name: dod_h_stable_only
+    enabled: false
+  - name: dod_h_no_memory
+    enabled: false
+  - name: dod_h_input_change
+    enabled: false
+  - name: dod_h_no_electrode_graph
+    enabled: false
+  - name: dod_o_stable_only
+    enabled: false
+  - name: dod_o_no_memory
+    enabled: false
+  - name: dod_o_input_change
+    enabled: false
+  - name: dod_o_no_electrode_graph
+    enabled: false

@@ -1,0 +1,17 @@
+configuration: ours
+description: >-
+  EEGNet-8,2 with the paper's sizes given as durations, trained from scratch with our data, split
+  and stage-2 trainer.
+seed: 0
+network:
+  temporal_filters: 8
+  depth: 2
+  separable_filters: 16
+  temporal_s: 0.5
+  reduced_hz: 32.0
+  separable_kernel: 16
+  second_pool: 8
+  dropout: 0.5
+overrides:
+  finetune:
+    freeze_epochs: 0

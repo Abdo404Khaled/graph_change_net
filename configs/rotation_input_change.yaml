@@ -1,0 +1,9 @@
+base: exp15_rotation.yaml
+description: >-
+  Ablation input_change on the rotation: the change computed from the input segment instead of its residual under L^S.
+  Everything else is exp15_rotation, so each group pairs with GraphChangeNet on the same test
+  nights and all 28 nights are tested once.
+model:
+  graph_learner:
+    name: input_change
+    memory: true
