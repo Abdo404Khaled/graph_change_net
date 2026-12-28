@@ -103,7 +103,7 @@ def patient_settings(task: str, patient: str, modality: str, source: dict,
     return overrides
 
 
-def planned_runs(task: str, modality: str, plan: dict, ablations: dict) -> list[tuple[str, str]]:
+def planned_runs(task: str, modality: str, plan: dict) -> list[tuple[str, str]]:
     """Every model with every input it runs on.
 
     Parameters
@@ -112,8 +112,6 @@ def planned_runs(task: str, modality: str, plan: dict, ablations: dict) -> list[
         What to run.
     plan : dict
         Contents of ``configs/verbal_wm_runs.yaml``.
-    ablations : dict
-        Contents of ``configs/graph_ablations.yaml``.
 
     Returns
     -------
@@ -123,7 +121,7 @@ def planned_runs(task: str, modality: str, plan: dict, ablations: dict) -> list[
     shared = plan["plan"][task][modality]
     runs = [(model, source) for source in shared for model in ("", *BASELINES)]
     runs += [(model, f"own_{model}") for model in BASELINES if f"own_{model}" in plan["inputs"]]
-    return runs + [(model, "native") for model in ablations if task == "phase"]
+    return runs + [(model, "native") for model in plan["ablations"] if task == "phase"]
 
 
 def main() -> None:
@@ -139,7 +137,7 @@ def main() -> None:
     plan = yaml.safe_load((ROOT / "configs/verbal_wm_runs.yaml").read_text())
     base, failed = experiment_name(args.task, args.modality), []
     settings = {}
-    for model, source in planned_runs(args.task, args.modality, plan, ablations):
+    for model, source in planned_runs(args.task, args.modality, plan):
         if source not in settings:
             settings[source] = patient_settings(args.task, args.patient, args.modality,
                                                 plan["inputs"][source], plan["length"])

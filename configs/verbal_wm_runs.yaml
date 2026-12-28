@@ -13,7 +13,9 @@ inputs:
 plan:
   phase:
     eeg: [native, 1khz]
-    ieeg: [native, 1khz, native_full, 1khz_full]
+    ieeg: [native, 1khz, native_full]
   load:
     eeg: [native, 1khz]
     ieeg: [native, 1khz]
+
+ablations: [stable_only, input_change, no_electrode_graph]

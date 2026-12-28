@@ -175,45 +175,15 @@ groups:
 
   verbal_wm:
     description: >-
-      working memory (ds004752), within patient, one whole session tested per command - GraphChangeNet
-      at the recorded rate and at 1 kHz, usual and full band, its graph ablations, and the baselines on
-      the same inputs and on their own
+      working memory (ds004752), trial period from the intracranial electrodes, three test sessions for
+      each of 12 patients - GraphChangeNet at the recorded rate, at 1 kHz and with the full band, three
+      graph ablations, and the baselines on the same inputs and on their own
     steps:
-      - command: python scripts/verbal_wm.py --task {task} --modality {modality} --patient {patient} --session {session}
+      - command: python scripts/verbal_wm.py --task phase --modality ieeg --patient {patient} --session {session}
         for:
-          task: [phase, load]
-          modality: [ieeg, eeg]
           session: [0, 1, 2]
           patient: [sub-01, sub-02, sub-03, sub-05, sub-06, sub-07, sub-08, sub-11, sub-12, sub-13, sub-14, sub-15]
-        done: runs/verbal_wm_done/{task}_{modality}_{patient}_{session}
-      - command: python scripts/verbal_wm.py --task {task} --modality {modality} --patient {patient} --session {session}
-        for:
-          task: [phase, load]
-          modality: [ieeg, eeg]
-          session: [3]
-          patient: [sub-01, sub-02, sub-06, sub-07, sub-08, sub-11, sub-12, sub-13, sub-14, sub-15]
-        done: runs/verbal_wm_done/{task}_{modality}_{patient}_{session}
-      - command: python scripts/verbal_wm.py --task {task} --modality {modality} --patient {patient} --session {session}
-        for:
-          task: [phase, load]
-          modality: [ieeg, eeg]
-          session: [4, 5]
-          patient: [sub-02, sub-06, sub-11, sub-12, sub-13, sub-14]
-        done: runs/verbal_wm_done/{task}_{modality}_{patient}_{session}
-      - command: python scripts/verbal_wm.py --task {task} --modality {modality} --patient {patient} --session {session}
-        for:
-          task: [phase, load]
-          modality: [ieeg, eeg]
-          session: [6]
-          patient: [sub-02, sub-06, sub-14]
-        done: runs/verbal_wm_done/{task}_{modality}_{patient}_{session}
-      - command: python scripts/verbal_wm.py --task {task} --modality {modality} --patient {patient} --session {session}
-        for:
-          task: [phase, load]
-          modality: [ieeg, eeg]
-          session: [7]
-          patient: [sub-14]
-        done: runs/verbal_wm_done/{task}_{modality}_{patient}_{session}
+        done: runs/verbal_wm_done/phase_ieeg_{patient}_{session}
 
   analysis:
     description: predictions, statistics, graph analyses, cost and the paper's tables and figures, from the finished runs; no training

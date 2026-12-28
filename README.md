@@ -112,7 +112,7 @@ python reproduce.py all --resume              # everything, skipping commands wh
 | `rotation_simplesleepnet` | SimpleSleepNet on the 7 rotation groups, with our input |
 | `data_dreem`, `dod`, `dod_ablations`, `dod_baselines` | Dreem DOD-H and DOD-O: download and caches, our model, its graph ablations, nine published models |
 | `data_dreem_own`, `dod_baselines_own` | the published models on Dreem with their own channels and rate |
-| `data_verbal_wm`, `verbal_wm` | ds004752: download; our model at two rates and bands, its graph ablations, EEGNet, ShallowConvNet and band power, 12 patients, one session per command |
+| `data_verbal_wm`, `verbal_wm` | ds004752: download; trial period from the intracranial electrodes; our model at two rates and two bands, three graph ablations, EEGNet, ShallowConvNet and band power; three test sessions for each of 12 patients |
 | `analysis` | predictions, paired bootstrap statistics, graph and stage analyses, cost, the paper's tables and figures |
 
 Order and dependencies:

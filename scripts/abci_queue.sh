@@ -45,7 +45,7 @@ for group in "${wanted[@]}"; do
     data_*) queue=rt_HC ;;
     dod_baselines_own) needs=data_dreem_own ;;
     dod*) needs=data_dreem ;;
-    verbal_wm) needs=data_verbal_wm ;;
+    verbal_wm) needs=data_verbal_wm walltime=12:00:00 ;;
     rotation_*) walltime=16:00:00 ;;
   esac
   options=(-P "${account}" -q "${queue}" -l "walltime=${walltime}" -N "${group:0:15}" -v "GROUP=${group}")
