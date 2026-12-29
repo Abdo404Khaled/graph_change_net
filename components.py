@@ -238,6 +238,9 @@ class ResidualChange(nn.Module):
     def change(self, cells: torch.Tensor, stable: torch.Tensor) -> torch.Tensor:
         """How each segment departs from what the stable graph predicts.
 
+        A segment in which every electrode is hidden or flat has no residual and gets no change.
+        The square root is not taken there, because its gradient at zero is not finite.
+
         Parameters
         ----------
         cells : torch.Tensor
@@ -254,7 +257,10 @@ class ResidualChange(nn.Module):
         projected = F.normalize(self.project(residual), dim=-1)
         scores = projected @ projected.mT
         left = (residual.norm(dim=-1) / cells.norm(dim=-1).clamp(min=1e-6)).clamp(max=1.0)
-        return 0.5 * (scores + scores.mT) * (left.unsqueeze(-1) * left.unsqueeze(-2)).sqrt()
+        share = left.unsqueeze(-1) * left.unsqueeze(-2)
+        explained = share == 0
+        weight = share.masked_fill(explained, 1.0).sqrt().masked_fill(explained, 0.0)
+        return 0.5 * (scores + scores.mT) * weight
 
     def accumulate(self, delta: torch.Tensor) -> torch.Tensor:
         """Carry the change forward so a segment inherits the earlier ones.
