@@ -1,0 +1,6 @@
+base: exp15_rotation.yaml
+description: >-
+  exp15_rotation for the published models, which have no first training stage: the whole network
+  trains at one learning rate. Not used by GraphChangeNet.
+finetune:
+  backbone_lr_scale: 1.0

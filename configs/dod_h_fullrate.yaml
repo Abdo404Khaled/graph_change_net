@@ -1,0 +1,7 @@
+base: dod_h.yaml
+description: >-
+  dod_h with stage 2 at one learning rate. In dod_h everything but the classifier trains at a tenth of
+  the rate in stage 2. The published models train at the full rate, and so does this run. Only
+  stage 2 is repeated, from the stage 1 weights of dod_h for the same test group (--pretrained).
+finetune:
+  backbone_lr_scale: 1.0

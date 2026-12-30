@@ -1,0 +1,7 @@
+base: exp15a_no_stage1.yaml
+description: >-
+  Exp 15a with the whole network at one learning rate. Exp 15a starts from random weights but keeps
+  the tenth of the learning rate that stage 2 gives a pretrained backbone, so it mixes the loss of
+  stage 1 with slower training. This run separates the two.
+finetune:
+  backbone_lr_scale: 1.0

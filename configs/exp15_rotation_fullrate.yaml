@@ -1,0 +1,7 @@
+base: exp15_rotation.yaml
+description: >-
+  exp15_rotation with stage 2 at one learning rate. In exp15_rotation everything but the classifier trains at a tenth of
+  the rate in stage 2. The published models train at the full rate, and so does this run. Only
+  stage 2 is repeated, from the stage 1 weights of exp15_rotation for the same test group (--pretrained).
+finetune:
+  backbone_lr_scale: 1.0

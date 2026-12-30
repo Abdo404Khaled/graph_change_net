@@ -1,0 +1,7 @@
+base: rotation_no_electrode_graph.yaml
+description: >-
+  rotation_no_electrode_graph with stage 2 at one learning rate. In rotation_no_electrode_graph everything but the classifier trains at a tenth of
+  the rate in stage 2. The published models train at the full rate, and so does this run. Only
+  stage 2 is repeated, from the stage 1 weights of rotation_no_electrode_graph for the same test group (--pretrained).
+finetune:
+  backbone_lr_scale: 1.0

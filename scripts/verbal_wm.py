@@ -132,8 +132,12 @@ def main() -> None:
     parser.add_argument("--task", choices=("phase", "load"), required=True)
     parser.add_argument("--session", type=int, required=True, help="test session, from 0")
     parser.add_argument("--quick", action="store_true", help="one training pass per run")
-    parser.add_argument("--baselines-scratch", action="store_true",
-                        help="only the baselines, the whole network at one learning rate")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--baselines-scratch", action="store_true",
+                         help="only the baselines, the whole network at one learning rate")
+    variant.add_argument("--full-rate", action="store_true",
+                         help="only GraphChangeNet and its ablations: stage 2 again at one "
+                              "learning rate, from the stage 1 weights of the finished runs")
     args = parser.parse_args()
     ablations = yaml.safe_load((ROOT / "configs/graph_ablations.yaml").read_text())
     plan = yaml.safe_load((ROOT / "configs/verbal_wm_runs.yaml").read_text())
@@ -147,11 +151,18 @@ def main() -> None:
             continue
         if args.baselines_scratch and model not in BASELINES:
             continue
+        if args.full_rate and model in BASELINES:
+            continue
         fold = merge(settings[source], {"split": {"test_group": args.session}})
         name = f"{base}_{args.patient}_{source}" + (f"_{model}" if model in ablations else "")
         if args.baselines_scratch:
             fold = merge(fold, plan["baselines_scratch"])
             name += "_scratch"
+        pretrained = None
+        if args.full_rate:
+            fold = merge(fold, plan["full_rate"])
+            pretrained = ROOT / "runs" / f"{name}_rot{args.session}" / "pretrain_best.pt"
+            name += "_fullrate"
         try:
             if model in BASELINES:
                 done = (ROOT / "baselines/results" / model / f"{name}_rot{args.session}"
@@ -164,7 +175,7 @@ def main() -> None:
                     layers.append(yaml.safe_load((ROOT / "configs/quick.yaml").read_text()))
                 cfg = resolve(base, layers, name=name + ("_quick" if args.quick else ""))
                 if args.quick or not (cfg.run_dir / "metrics.json").exists():
-                    experiment_runner.run(cfg)
+                    experiment_runner.run(cfg, pretrained)
         except Exception:
             traceback.print_exc()
             failed.append(f"{name}_rot{args.session} {model}")
@@ -175,7 +186,8 @@ def main() -> None:
     if not args.quick:
         MARKERS.mkdir(parents=True, exist_ok=True)
         marker = f"{args.task}_{args.modality}_{args.patient}_{args.session}"
-        (MARKERS / (marker + ("_scratch" if args.baselines_scratch else ""))).touch()
+        suffix = "_scratch" if args.baselines_scratch else "_fullrate" if args.full_rate else ""
+        (MARKERS / (marker + suffix)).touch()
 
 
 if __name__ == "__main__":

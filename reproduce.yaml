@@ -1,7 +1,9 @@
 order: [prepare, final, development, removals, rotation, rotation_ablations, ablations, baselines,
         baselines_rotation, rotation_simplesleepnet, data_dreem, dod, dod_ablations, dod_baselines,
         data_dreem_own, dod_baselines_own, data_verbal_wm, verbal_wm, dod_baselines_scratch,
-        verbal_wm_baselines_scratch, analysis]
+        verbal_wm_baselines_scratch, no_stage1_scratch,
+        dod_fullrate, dod_ablations_fullrate, verbal_wm_fullrate, rotation_fullrate,
+        rotation_simplesleepnet_scratch, analysis]
 
 groups:
   prepare:
@@ -209,6 +211,51 @@ groups:
         for:
           patient: [sub-01, sub-02, sub-03, sub-05, sub-06, sub-07, sub-08, sub-11, sub-12, sub-13, sub-14, sub-15]
         done: runs/verbal_wm_done/phase_ieeg_{patient}_0_scratch
+
+  no_stage1_scratch:
+    description: GraphChangeNet without stage 1, trained from scratch at one learning rate, five folds
+    steps:
+      - command: python run.py --only exp15a_no_stage1_scratch --set split.fold={fold}
+        for: {fold: [0, 1, 2, 3, 4]}
+        done: runs/exp15a_no_stage1_scratch_fold{fold}/metrics.json
+
+  dod_fullrate:
+    description: GraphChangeNet on Dreem, stage 2 repeated at one learning rate from the stage 1 weights of dod
+    steps:
+      - command: python run.py --only {dataset}_fullrate --pretrained runs/{dataset}_rot{group}/pretrain_best.pt --set split.test_group={group} loader.num_workers=8
+        for: {dataset: [dod_h, dod_o], group: [0, 1, 2, 3, 4]}
+        done: runs/{dataset}_fullrate_rot{group}/metrics.json
+
+  dod_ablations_fullrate:
+    description: the graph ablations on DOD-O, stage 2 repeated at one learning rate from the stage 1 weights of dod_ablations
+    steps:
+      - command: python run.py --only dod_o_{name}_fullrate --pretrained runs/dod_o_{name}_rot{group}/pretrain_best.pt --set split.test_group={group} loader.num_workers=8
+        for: {name: [stable_only, input_change, no_electrode_graph], group: [0, 1, 2, 3, 4]}
+        done: runs/dod_o_{name}_fullrate_rot{group}/metrics.json
+
+  rotation_fullrate:
+    description: GraphChangeNet and its graph ablations on the rotation, stage 2 repeated at one learning rate from their stage 1 weights
+    steps:
+      - command: python run.py --only {name}_fullrate --pretrained runs/{name}_rot{group}/pretrain_best.pt --set split.test_group={group}
+        for:
+          name: [exp15_rotation, rotation_stable_only, rotation_input_change, rotation_no_electrode_graph]
+          group: [0, 1, 2, 3, 4, 5, 6]
+        done: runs/{name}_fullrate_rot{group}/metrics.json
+
+  rotation_simplesleepnet_scratch:
+    description: SimpleSleepNet on the rotation, trained from scratch at one learning rate
+    steps:
+      - command: python -m baselines.run simplesleepnet ours --experiment exp15_rotation_scratch --set split.test_group={group} loader.num_workers=8
+        for: {group: [0, 1, 2, 3, 4, 5, 6]}
+        done: baselines/results/simplesleepnet/exp15_rotation_scratch_rot{group}/metrics.json
+
+  verbal_wm_fullrate:
+    description: GraphChangeNet and its graph ablations on the working-memory task, stage 2 repeated at one learning rate from the stage 1 weights of verbal_wm
+    steps:
+      - command: python scripts/verbal_wm.py --task phase --modality ieeg --patient {patient} --session 0 --full-rate
+        for:
+          patient: [sub-01, sub-02, sub-03, sub-05, sub-06, sub-07, sub-08, sub-11, sub-12, sub-13, sub-14, sub-15]
+        done: runs/verbal_wm_done/phase_ieeg_{patient}_0_fullrate
 
   analysis:
     description: predictions, statistics, graph analyses, cost and the paper's tables and figures, from the finished runs; no training

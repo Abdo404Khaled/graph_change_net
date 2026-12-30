@@ -1,0 +1,7 @@
+base: dod_o_input_change.yaml
+description: >-
+  dod_o_input_change with stage 2 at one learning rate. In dod_o_input_change everything but the classifier trains at a tenth of
+  the rate in stage 2. The published models train at the full rate, and so does this run. Only
+  stage 2 is repeated, from the stage 1 weights of dod_o_input_change for the same test group (--pretrained).
+finetune:
+  backbone_lr_scale: 1.0

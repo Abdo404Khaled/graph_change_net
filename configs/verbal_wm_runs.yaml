@@ -22,3 +22,6 @@ ablations: [stable_only, input_change, no_electrode_graph]
 
 baselines_scratch:
   finetune: {backbone_lr_scale: 1.0}
+
+full_rate:
+  finetune: {backbone_lr_scale: 1.0}

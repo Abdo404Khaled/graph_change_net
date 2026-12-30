@@ -28,6 +28,7 @@ experiments:
   - name: exp14b_epoch_context
   - name: exp15_final
   - name: exp15a_no_stage1
+  - name: exp15a_no_stage1_scratch
   - name: exp15b_no_context
   - name: exp15c_reconstruction_only
   - name: exp16_change_message
@@ -82,4 +83,22 @@ experiments:
   - name: dod_o_own128
     enabled: false
   - name: dod_o_own250
+    enabled: false
+  - name: dod_h_fullrate
+    enabled: false
+  - name: dod_o_fullrate
+    enabled: false
+  - name: dod_o_stable_only_fullrate
+    enabled: false
+  - name: dod_o_input_change_fullrate
+    enabled: false
+  - name: dod_o_no_electrode_graph_fullrate
+    enabled: false
+  - name: exp15_rotation_fullrate
+    enabled: false
+  - name: rotation_stable_only_fullrate
+    enabled: false
+  - name: rotation_input_change_fullrate
+    enabled: false
+  - name: rotation_no_electrode_graph_fullrate
     enabled: false
