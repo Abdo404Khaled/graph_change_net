@@ -132,6 +132,8 @@ def main() -> None:
     parser.add_argument("--task", choices=("phase", "load"), required=True)
     parser.add_argument("--session", type=int, required=True, help="test session, from 0")
     parser.add_argument("--quick", action="store_true", help="one training pass per run")
+    parser.add_argument("--baselines-scratch", action="store_true",
+                        help="only the baselines, the whole network at one learning rate")
     args = parser.parse_args()
     ablations = yaml.safe_load((ROOT / "configs/graph_ablations.yaml").read_text())
     plan = yaml.safe_load((ROOT / "configs/verbal_wm_runs.yaml").read_text())
@@ -143,8 +145,13 @@ def main() -> None:
                                                 plan["inputs"][source], plan["length"])
         if settings[source] is None:
             continue
+        if args.baselines_scratch and model not in BASELINES:
+            continue
         fold = merge(settings[source], {"split": {"test_group": args.session}})
         name = f"{base}_{args.patient}_{source}" + (f"_{model}" if model in ablations else "")
+        if args.baselines_scratch:
+            fold = merge(fold, plan["baselines_scratch"])
+            name += "_scratch"
         try:
             if model in BASELINES:
                 done = (ROOT / "baselines/results" / model / f"{name}_rot{args.session}"
@@ -167,7 +174,8 @@ def main() -> None:
         sys.exit(f"failed: {failed}")
     if not args.quick:
         MARKERS.mkdir(parents=True, exist_ok=True)
-        (MARKERS / f"{args.task}_{args.modality}_{args.patient}_{args.session}").touch()
+        marker = f"{args.task}_{args.modality}_{args.patient}_{args.session}"
+        (MARKERS / (marker + ("_scratch" if args.baselines_scratch else ""))).touch()
 
 
 if __name__ == "__main__":

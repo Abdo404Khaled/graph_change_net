@@ -1,6 +1,7 @@
 order: [prepare, final, development, removals, rotation, rotation_ablations, ablations, baselines,
         baselines_rotation, rotation_simplesleepnet, data_dreem, dod, dod_ablations, dod_baselines,
-        data_dreem_own, dod_baselines_own, data_verbal_wm, verbal_wm, analysis]
+        data_dreem_own, dod_baselines_own, data_verbal_wm, verbal_wm, dod_baselines_scratch,
+        verbal_wm_baselines_scratch, analysis]
 
 groups:
   prepare:
@@ -184,6 +185,30 @@ groups:
           session: [0, 1, 2]
           patient: [sub-01, sub-02, sub-03, sub-05, sub-06, sub-07, sub-08, sub-11, sub-12, sub-13, sub-14, sub-15]
         done: runs/verbal_wm_done/phase_ieeg_{patient}_{session}
+
+  dod_baselines_scratch:
+    description: published models on Dreem, trained from scratch at one learning rate for the whole network
+    steps:
+      - command: python -m baselines.run {model} ours --experiment {dataset}_scratch --set split.test_group={group} loader.num_workers=8
+        for:
+          model: [simplesleepnet, anysleep, mstgcn, graphsleepnet]
+          dataset: [dod_h, dod_o]
+          group: [0, 1, 2, 3, 4]
+        done: baselines/results/{model}/{dataset}_scratch_rot{group}/metrics.json
+      - command: python -m baselines.run {model} ours --experiment {dataset}_own100_scratch --set split.test_group={group} loader.num_workers=8
+        for: {model: [simplesleepnet], dataset: [dod_h, dod_o], group: [0, 1, 2, 3, 4]}
+        done: baselines/results/{model}/{dataset}_own100_scratch_rot{group}/metrics.json
+      - command: python -m baselines.run {model} ours --experiment {dataset}_scratch --set split.test_group={group} loader.num_workers=8
+        for: {model: [graphs4mer], dataset: [dod_h], group: [0, 1, 2, 3, 4]}
+        done: baselines/results/{model}/{dataset}_scratch_rot{group}/metrics.json
+
+  verbal_wm_baselines_scratch:
+    description: the working-memory baselines, trained from scratch at one learning rate for the whole network
+    steps:
+      - command: python scripts/verbal_wm.py --task phase --modality ieeg --patient {patient} --session 0 --baselines-scratch
+        for:
+          patient: [sub-01, sub-02, sub-03, sub-05, sub-06, sub-07, sub-08, sub-11, sub-12, sub-13, sub-14, sub-15]
+        done: runs/verbal_wm_done/phase_ieeg_{patient}_0_scratch
 
   analysis:
     description: predictions, statistics, graph analyses, cost and the paper's tables and figures, from the finished runs; no training
